@@ -730,6 +730,7 @@ export function registerDatabaseController() {
     content: string
     wordCount: number
     sourceDependencies?: DraftSourceDependency[]
+    onlyWhenChapterEmpty?: boolean
   }, expectedProjectPath: string) => {
     assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
     return { success: true, id: DraftRepository.create(params) }

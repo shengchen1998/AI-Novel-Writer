@@ -291,6 +291,7 @@ export const enUS = {
   'error.narrativeThreadEventSourceNotFinalized': 'The selected chapter is no longer finalized, so this event was not recorded. Refresh, choose a finalized chapter, then confirm again.',
   'error.plotThreadWriteFailed': 'Your existing threads and plot tree are still there. This change could not be saved to the project. Refresh, then try again.',
   'error.draftNotFound': 'This draft no longer exists (it may have been deleted), so the change was not saved.',
+  'error.draftAuthorCreateConflict': 'This chapter already has a draft or a final version, or an AI writing run is still unfinished. No author draft was created. The chapter has been refreshed; continue from the latest state.',
   'error.draftFinalizedReadOnly': 'This chapter is finalized and its text is read-only, so the change was not saved.',
   'error.supersededDraftDeleteForbidden': 'This is a replaced final version and cannot be deleted on its own; it is removed together with the chapter manuscript.',
   'error.finalizedDraftDeleteRequired': 'This draft is finalized, so it has to be deleted together with the chapter manuscript.',
