@@ -23,10 +23,25 @@ import { barsFromOverview, barsFromStages, nextStep } from './shelf-progress'
 import { useShelfOverview, type ShelfBook as Book } from './use-shelf-overview'
 import { pluralEn } from '../../../shared/plural-en'
 import { useDraftUnits } from '../../../hooks/useDraftUnits'
+import { displayedErrorMessage } from '../../../i18n/app-errors'
+import { alertError } from '../../ui/AlertDialog'
 
 async function openProjectFolder(): Promise<void> {
   const folder = await ipc.invoke('dialog:select-folder', 'project-open')
   if (folder) await useProjectStore.getState().openProject(folder)
+}
+
+async function openBookFolder(book: Book): Promise<void> {
+  const { locale, text } = useLocaleStore.getState()
+  const title = text('无法打开作品文件夹', 'Could not open the book folder', '作品フォルダーを開けませんでした')
+  const fallback = text('无法打开作品文件夹，请重试。', 'The book folder could not be opened. Try again.', '作品フォルダーを開けませんでした。もう一度お試しください。')
+  try {
+    const result = await ipc.invoke('project:open-folder', book.path)
+    if (result.success) return
+    await alertError(displayedErrorMessage(locale, result.error, fallback), { title })
+  } catch (error) {
+    await alertError(displayedErrorMessage(locale, error, fallback), { title })
+  }
 }
 
 function heading(now: Date, text: LocalizedText): string {
@@ -125,6 +140,7 @@ export default function StageLibrary() {
       book.current
         ? { id: 'continue', label: text('回到作品', 'Back to the book', '作品に戻る'), onSelect: () => navigate({ kind: 'stage' }) }
         : { id: 'open', label: text('打开作品', 'Open book', '作品を開く'), onSelect: book.onOpen },
+      { id: 'open-folder', label: text('打开作品文件夹', 'Open book folder', '作品フォルダーを開く'), onSelect: () => void openBookFolder(book) },
       { id: 'remove', label: text('从最近项目移除…', 'Remove from recent…', '最近のプロジェクトから削除…'), onSelect: () => setRemoving(book) },
     ] },
     { id: 'danger', tone: 'danger', items: [book.current && currentProject
