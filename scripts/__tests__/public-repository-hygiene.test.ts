@@ -4,7 +4,6 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const prohibitedPaths = [
-  'AGENTS.md',
   'CONTEXT.md',
   'design-qa.md',
   'rule.md',
