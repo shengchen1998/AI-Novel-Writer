@@ -133,7 +133,7 @@ describe('generation public IPC with actual project authority and SQLite', () =>
       chapterNumber: 1, version: 1, source: 'author', content: '', wordCount: 0, sourceDependencies: [], onlyWhenChapterEmpty: true,
     }, session.projectPath)
 
-    expect(created).toEqual({ success: false, error: 'Error: DRAFT_AUTHOR_CREATE_CONFLICT' })
+    expect(created).toEqual({ success: false, failure: { code: 'DRAFT_AUTHOR_CREATE_CONFLICT' } })
     expect({
       drafts: getProjectDb()!.prepare('SELECT * FROM drafts ORDER BY id').all(),
       contents: getProjectDb()!.prepare('SELECT * FROM contents ORDER BY id').all(),
@@ -159,7 +159,7 @@ describe('generation public IPC with actual project authority and SQLite', () =>
       chapterNumber: 1, version: 1, source: 'author', content: '', wordCount: 0, sourceDependencies: [], onlyWhenChapterEmpty: true,
     }, session.projectPath)
 
-    expect(created).toEqual({ success: false, error: 'Error: DRAFT_AUTHOR_CREATE_CONFLICT' })
+    expect(created).toEqual({ success: false, failure: { code: 'DRAFT_AUTHOR_CREATE_CONFLICT' } })
     expect({
       drafts: getProjectDb()!.prepare('SELECT * FROM drafts ORDER BY id').all(),
       contents: getProjectDb()!.prepare('SELECT * FROM contents ORDER BY id').all(),
@@ -177,7 +177,7 @@ describe('generation public IPC with actual project authority and SQLite', () =>
     }
 
     const created = await ipc.invokeWithProjectSession(session, 'db:draft-create', request, session.projectPath)
-    expect(created).toEqual({ success: false, error: 'Error: DRAFT_AUTHOR_CREATE_CONFLICT' })
+    expect(created).toEqual({ success: false, failure: { code: 'DRAFT_AUTHOR_CREATE_CONFLICT' } })
     expect(getProjectDb()!.prepare('SELECT COUNT(*) FROM drafts').pluck().get()).toBe(0)
     expect(getProjectDb()!.prepare('SELECT COUNT(*) FROM contents').pluck().get()).toBe(0)
 

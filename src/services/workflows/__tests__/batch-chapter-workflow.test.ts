@@ -547,13 +547,13 @@ describe('batch chapter workflow completion mode', () => {
     expect(authorDraft).toMatchObject({ id: 88, version: 3, source: 'author', content: '作者亲手写的第二章，批量任务不得改动。', sourceDependencies: [] })
     expect(useWorkflowStore.getState().history[0]).toMatchObject({
       status: 'failed',
-      error: 'Chapter 2 already has a draft. Batch writing will not overwrite it.',
       steps: [
         expect.objectContaining({ status: 'completed' }),
         expect.objectContaining({ status: 'failed' }),
         expect.objectContaining({ status: 'pending' }),
       ],
     })
+    expect(shownFailure(useWorkflowStore.getState().history[0], 'en-US')).toBe('Chapter 2 already has a draft. Batch writing will not overwrite it.')
   })
 
   it('keeps auto-finalize failure-stop semantics and does not start a later chapter', async () => {

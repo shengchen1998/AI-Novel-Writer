@@ -8,7 +8,7 @@ import { useStageStore } from '../../../stores/navigation/stage-store'
 import { openBuiltinEditor } from '../../../stores/open-builtin-editor'
 import { useProjectStore } from '../../../stores/project-store'
 import { ipc } from '../../../services/ipc-client'
-import { caughtFailure, failureText } from '../../../i18n/app-errors'
+import { authorErrorOr, caughtFailure, failureText, resultFailure } from '../../../i18n/app-errors'
 import { note } from '../../../shared/failure'
 import { captureProjectSession, isProjectSessionCurrent } from '../../project-session-gate'
 import { Button } from '../../ui/Button'
@@ -62,7 +62,7 @@ export default function ChapterPlan({ tab, chapterNumber, projectKey }: { tab: E
         chapterNumber, version: 1, source: 'author', content: '', wordCount: 0, sourceDependencies: [], onlyWhenChapterEmpty: true,
       }, session.projectPath)
       if (!created.success || created.id === undefined) {
-        const failure = new Error(created.error || text('创建作者草稿失败', 'Could not create the author draft'))
+        const failure = authorErrorOr(currentInterfaceLocale(), resultFailure(created), note('创建作者草稿失败', 'Could not create the author draft'))
         await refreshChapterDrafts()
         throw failure
       }

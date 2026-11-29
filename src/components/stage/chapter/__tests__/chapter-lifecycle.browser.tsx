@@ -237,7 +237,7 @@ describe('单章视图的主按钮随五种状态变化', () => {
     backend.invoke.mockImplementation(async (channel: string, ...args: unknown[]) => {
       if (channel === 'db:draft-create') {
         backend.addDraft({ status: 'draft', content: '另一窗口已经保存的正文。' })
-        return { success: false, error: 'Error: DRAFT_AUTHOR_CREATE_CONFLICT' }
+        return { success: false, failure: { code: 'DRAFT_AUTHOR_CREATE_CONFLICT' } }
       }
       return fallback(channel, ...args)
     })
