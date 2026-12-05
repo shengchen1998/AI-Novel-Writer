@@ -170,7 +170,7 @@ function DraftChapter({ tab, filePath, projectKey }: { tab: EditorTab; filePath:
               version={draft.meta
                 ? <>
                   <VersionSwitcher tab={tab} current={draft.meta} label={versionLabel} title={title} disabled={annotationRevision !== null || switching} whileSwitching={whileSwitching} onSave={() => draft.save(draft.currentBodyRef.current, true)} />
-                  {draft.meta.source === 'author' && <span className="stage-ch-version-chip">{text('作者提供', 'Author-provided')}</span>}
+                  {draft.meta.source === 'author' && <span className="stage-ch-version-chip">{text('作者提供', 'Author-provided', '作者提供')}</span>}
                 </>
                 : <span className="stage-ch-version stage-ch-version-chip" role="status">{versionLabel}</span>}
             />

@@ -183,7 +183,8 @@ describe('chapter workflow guard locale', () => {
       throw new Error(`Unexpected channel: ${channel}`)
     }) as never)
 
-    const result = await guardChapterWriting(2, projectPath, projectSession, 'en-US')
+    useLocaleStore.setState({ locale: 'en-US' })
+    const result = displayed(await guardChapterWriting(2, projectPath, projectSession))
 
     expect(result.ok).toBe(expected)
     if (!expected) expect(result.message).toContain("Chapter 1 isn't finalized")

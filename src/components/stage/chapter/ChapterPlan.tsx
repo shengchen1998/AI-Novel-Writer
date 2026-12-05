@@ -62,17 +62,17 @@ export default function ChapterPlan({ tab, chapterNumber, projectKey }: { tab: E
         chapterNumber, version: 1, source: 'author', content: '', wordCount: 0, sourceDependencies: [], onlyWhenChapterEmpty: true,
       }, session.projectPath)
       if (!created.success || created.id === undefined) {
-        const failure = authorErrorOr(currentInterfaceLocale(), resultFailure(created), note('创建作者草稿失败', 'Could not create the author draft'))
+        const failure = authorErrorOr(currentInterfaceLocale(), resultFailure(created), note('创建作者草稿失败', 'Could not create the author draft', '作者草稿を作成できませんでした'))
         await refreshChapterDrafts()
         throw failure
       }
       await refreshChapterDrafts()
       if (!isProjectSessionCurrent(session)) return
       const draft = useDraftStore.getState().draftsByChapter[chapterNumber]?.find(candidate => candidate.id === created.id)
-      if (!draft) throw new Error(text('创建后没能读到作者草稿，请重新打开本章', 'The author draft was created but could not be read. Reopen this chapter.'))
+      if (!draft) throw new Error(text('创建后没能读到作者草稿，请重新打开本章', 'The author draft was created but could not be read. Reopen this chapter.', '作者草稿は作成されましたが、読み込めませんでした。この章を開き直してください。'))
       await swapChapterTab(tab.id, () => openDraftInChapterView(draft, row?.title ?? '', session))
     } catch (error) {
-      toast.error(failureText(currentInterfaceLocale(), caughtFailure(error), { fallback: note('创建作者草稿失败', 'Could not create the author draft') }))
+      toast.error(failureText(currentInterfaceLocale(), caughtFailure(error), { fallback: note('创建作者草稿失败', 'Could not create the author draft', '作者草稿を作成できませんでした') }))
     } finally {
       creatingAuthorDraftRef.current = false
       setCreatingAuthorDraft(false)
