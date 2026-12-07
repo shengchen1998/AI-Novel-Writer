@@ -1,6 +1,6 @@
 # 项目文档导航
 
-本目录保存用户说明、领域规则、架构决定和开发证据。桌面版本为 `1.2.0-Preview`，属于公开测试。插件独立发布，不使用桌面版本号。
+本目录保存用户说明、领域规则、架构决定和开发证据。桌面版的当前版本和安装包见[最新发行页](https://github.com/EthanYoQ/Pagekin/releases/latest)。插件独立发布，使用自己的版本号。
 
 ## 先找到需要的文档
 
@@ -8,7 +8,7 @@
 
 - [English user guide](../README_en.md) covers the same desktop behavior in English.
 
-- [Preview 更新说明](../.release/notes/v1.2.0-Preview.md)列出本次用户可见变化。精确发布资产以对应 Release 为准。
+- [1.2.0 预览版更新说明](../.release/notes/v1.2.0-Preview.md)记录该历史版本的变化。
 
 - [产品领域词汇](product-domain.md)定义项目事实、草稿、定稿、恢复候选和更新行为。
 
