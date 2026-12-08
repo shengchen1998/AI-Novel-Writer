@@ -7,6 +7,7 @@ import { resolveModelProfileReasoningMapping } from '../../src/shared/provider-p
 import { version as appVersion } from '../../package.json'
 import { StreamTransportDiagnostics } from './transport-diagnostics'
 import { providerFailureCode } from './provider-context-length'
+import { readProviderJson } from './provider-http-failure'
 
 const OPENCODE_GO_USER_AGENT = `ai-novel-writer/${appVersion}`
 
@@ -153,14 +154,10 @@ export class OpenAIProvider implements ILLMProvider {
   }
 
   async generate(model: ModelProfile, messages: Array<{ role: string; content: string }>, opts: LLMGenerateOptions): Promise<LLMResponse> {
-    const res = await this.postChatCompletion(model, messages, opts, false)
+    const read = await readProviderJson(await this.postChatCompletion(model, messages, opts, false), model.apiKey)
+    if (!read.ok) return read.failure
 
-    if (!res.ok) {
-      const text = await res.text()
-      return { success: false, content: '', finishReason: 'error', error: 'LLM_REQUEST_FAILED', httpFailure: { status: res.status, body: text } }
-    }
-
-    const data = await res.json() as {
+    const data = read.data as {
       choices: Array<{
         message: { content: string; reasoning_content?: string }
         finish_reason?: string | null

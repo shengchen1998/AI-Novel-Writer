@@ -585,6 +585,27 @@ describe('explicit planning recovery with real SQLite', () => {
     expect(next.plotOutline?.confirmedPrefix).toBe(outlineEntry(1))
     expect(dispatch).toHaveBeenCalledTimes(3)
   })
+  it('#1140：AI 写完第 1–3 章后作者在说明后手写第 4–5 章，主进程从第 6 章开跑，写回保留手写章并只留一条新说明', async () => {
+    const dispatch = vi.fn<GenerationRunServiceDependencies['dispatch']>(async (request, options) => {
+      options.onVisible({ kind: 'delta', text: outlineEntry(Number((request as { task: GenerationTask }).task.purpose.split(':')[2])) })
+      return { finishReason: 'stop', usage: null }
+    })
+    const f = fixture(dispatch), expected = { totalChapters: 8, writingLanguage: 'zh-CN' as const }
+    const generated = [1, 2, 3].map(outlineEntry).join('\n\n')
+    const authored = '## 第4章：作者手写\n作者自己写的第4章。\n\n## 第5章：作者手写\n作者自己写的第5章。'
+    f.db.prepare('UPDATE project_core SET synopsis=?,total_chapters=8').run(`${renderPlotOutlineSynopsis(generated, 3, expected)}\n\n${authored}`)
+    const run = f.owner.begin({ ...outlineSelection(f, 7, 6), authorInputs: [{ id: 'architecture:author-config', text: JSON.stringify({ totalChapters: 8 }) },
+      { id: 'architecture:planning-intent', text: JSON.stringify({ version: 'architecture-action-v1', priorSteps: [], synopsisRange: { from: 6, to: 7 } }) }] })
+    expect(run.plotOutline?.confirmedPrefix).toBe(`${generated}\n\n${authored}`)
+    for (const nonce of ['six', 'seven']) { await f.owner.execute({ handle: run.handle, invocationNonce: nonce, task: outlineTask(f.owner.read(run.handle).plotOutline!) }); acceptOutline(f.owner, run.handle) }
+    const outline = f.owner.readContext(run.handle).plotOutline!
+    expect(outline.cursor).toEqual({ kind: 'complete' })
+    const synopsis = renderPlotOutlineRange(outline.composition!.text, outline.range, outline.sourceExpected)
+    expect(synopsis).toBe(renderPlotOutlineSynopsis(`${generated}\n\n${authored}\n\n${[6, 7].map(outlineEntry).join('\n\n')}`, 7, expected))
+    f.db.transaction(() => f.owner.assertSynopsisCommit(run.handle, synopsis, outline.sourceExpected)
+      || ProjectCoreRepository.commitSynopsis({ synopsis, expected: outline.sourceExpected, generationRunHandle: run.handle }, f.db)).immediate()
+    expect(ProjectCoreRepository.get(f.db)!.synopsis).toBe(synopsis)
+  })
   it('升级前以乱序大纲（1、5、2、3、4）开跑的第 3–5 章任务：列表与恢复照常读出，判为不能继续，派发、续接与保存都拒绝', async () => {
     const dispatch = vi.fn<GenerationRunServiceDependencies['dispatch']>(async (request, options) => {
       options.onVisible({ kind: 'delta', text: outlineEntry(Number((request as { task: GenerationTask }).task.purpose.split(':')[2])) })

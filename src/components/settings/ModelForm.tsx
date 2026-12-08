@@ -6,6 +6,7 @@ import { LOW_VRAM_EMBEDDING_OPTIONS, normalizeEmbeddingOptions } from '../../sha
 import type { ModelCapabilities, ProviderPreset } from '../../shared/provider-presets'
 import { hasRequiredApiKey, isLocalModelEndpoint, parseHttpEndpoint, resolveModelProfileBudgetCapabilities } from '../../shared/provider-presets'
 import { applyModelProfileSelection, clearContextWindowOverride, DEFAULT_GENERATION_OUTPUT_TOKENS, MODEL_VALUE_SOURCE_LABELS, modelCapabilitySource, resolveContextWindow } from '../../shared/model-profile-draft'
+import { modelProtocolTraits } from '../../shared/model-protocols'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Label } from '../ui/Label'
@@ -55,7 +56,7 @@ type ModelUsage = 'generation' | 'embedding' | 'rerank'
 const modelUsage = (model: ModelProfile): ModelUsage =>
   model.purposes.includes('rerank') ? 'rerank' : model.purposes.includes('embedding') ? 'embedding' : 'generation'
 
-const readsLocalWindow = (model: ModelProfile) => model.protocol === 'openai' && isLocalModelEndpoint(model)
+const readsLocalWindow = (model: ModelProfile) => modelProtocolTraits(model.protocol).family === 'openai' && isLocalModelEndpoint(model)
 
 function windowLookupIdentity(model: ModelProfile): string | null {
   if (!model.modelName.trim() || modelUsage(model) !== 'generation') return null
@@ -413,6 +414,7 @@ export function ModelForm({
               onChange={(e) => up('protocol', e.target.value as ModelProfile['protocol'])}
             >
               <option value="openai">OpenAI</option>
+              {isGeneration && <option value="openai-responses">OpenAI Responses</option>}
               <option value="gemini">Gemini</option>
               {isGeneration && <option value="anthropic">Anthropic</option>}
             </NativeSelect>

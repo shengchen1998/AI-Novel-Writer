@@ -105,9 +105,9 @@ function OutlineNotice({ overview, onGenerate }: { overview: ArchitectureOvervie
   }
   if (recoveryFailed) {
     return (
-      <Notice tone="warn" title={text('大纲末尾还留着分批生成的说明，但正文已和它对不上（可能手动改过）。', 'The outline still ends with a batch note that no longer matches its text (it may have been edited).', 'アウトライン末尾の分割生成の記録と本文が一致しません。手動で編集された可能性があります。')}
+      <Notice tone="warn" title={text('大纲里的分批说明和正文对不上，续写用不了。', 'The outline’s batch notes no longer match its text, so Continue is unavailable.', 'アウトラインの分割生成メモが本文と一致しないため、続きを生成できません。')}
         actions={<Button variant="secondary" size="sm" onClick={onGenerate}><Sparkles size={14} aria-hidden />{text('选章节范围生成…', 'Choose chapters…', '章の範囲を選んで生成…')}</Button>}>
-        {text('续写按钮用不了；在生成对话框里选起止章，会标出哪些章被替换、哪些原样保留。', 'Continue is unavailable. Pick the chapters in the dialog; it shows which chapters are replaced and which stay.', '続きを生成できません。生成画面で開始章と終了章を選ぶと、差し替える章とそのまま残す章を確認できます。')}
+        {text('点「选章节范围生成…」，从最后一章起选，就能接着写（最后一章会重写）。章号有缺、重复或顺序不对时先在大纲里改好，有章只有标题时先补上内容。', 'Use Choose chapters… and start from the last chapter to continue (that chapter is rewritten). First fix missing, repeated or out-of-order chapter numbers in the outline, and fill in any chapter that has only a title.', '「章の範囲を選んで生成…」で最後の章から選ぶと続けられます（最後の章は書き直されます）。先に、章番号の欠け・重複・順序の乱れはアウトラインで直し、見出しだけの章には内容を書き足してください。')}
       </Notice>
     )
   }

@@ -82,7 +82,7 @@ it('生成控制器剩余通道失败时作者看不到主进程原文', async (
   const failures = [
     await failureOf('graph-generation:begin', 'beginGraphGeneration', new Error('GENERATION_GRAPH_CONTEXT_INVALID')),
     await failureOf('finalization-generation:commit', 'commitFinalizationGeneration', new Error('GENERATION_FINALIZATION_EFFECT_CONFLICT')),
-    await failureOf('import-generation:execute', 'executeImportGeneration', new Error('GENERATION_IMPORT_EFFECT_SOURCE_CHANGED')),
+    await failureOf('import-generation:execute', 'executeImportGeneration', new Error('GENERATION_IMPORT_ORDINAL_GAP')),
     await failureOf('editor-inline:execute', 'executeEditorInline', new Error('GENERATION_EDITOR_CONTEXT_INVALID')),
   ]
   for (const failure of failures) {

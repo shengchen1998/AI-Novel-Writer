@@ -241,6 +241,29 @@ export async function startFakeModel(diagnostics) {
       response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ results }))
       return
     }
+    if (request.url === '/v1/responses') {
+      await pass()
+      const prompt = [body.instructions ?? '', ...(body.input ?? []).map(message => message.content)].join('\n')
+      const { kind, content } = responseFor(prompt, { extraction, plotTree, review, characterState, importInference, directoryBlueprints })
+      chats.push({ kind, model: body.model, messages: body.input, protocol: 'openai-responses', instructions: body.instructions ?? null,
+        store: body.store, maxTokens: body.max_output_tokens, stream: body.stream === true })
+      record(kind, `responses ${prompt.slice(0, 100).replace(/\s+/g, ' ')}`)
+      const usage = { input_tokens: 400, output_tokens: 200, total_tokens: 600, output_tokens_details: { reasoning_tokens: 0 } }
+      const message = { type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: content, annotations: [] }] }
+      if (body.stream !== true) {
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 'completed', output: [message], usage }))
+        return
+      }
+      const event = (type, payload = {}) => `event: ${type}\ndata: ${JSON.stringify({ type, ...payload })}\n\n`
+      const half = Math.ceil(content.length / 2)
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      response.write(event('response.created', { response: { status: 'in_progress' } }))
+      for (const delta of [content.slice(0, half), content.slice(half)].filter(Boolean)) {
+        response.write(event('response.output_text.delta', { delta }))
+      }
+      response.end(event('response.completed', { response: { status: 'completed', output: [message], usage } }))
+      return
+    }
     if (request.url !== '/v1/chat/completions') { response.writeHead(404).end(); return }
     await pass()
     if (contextLengthRejection && contextLengthRejectionsLeft-- > 0) {

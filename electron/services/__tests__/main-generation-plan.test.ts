@@ -253,6 +253,13 @@ it.each(['gpt-4.1', 'gpt-4.1-2025-04-14', 'o3', 'gpt-4o', 'gpt-4o-mini', 'gpt-4-
     expect(result.usagePolicy.canBoundTotalLiability).toBe(true)
   })
 
+it('treats the official OpenAI endpoint over the Responses protocol like the chat protocol', () => {
+  const responses = plan(model({ protocol: 'openai-responses', maxTokens: 2048 }))
+  expect(responses.usagePolicy).toEqual(plan(model({ maxTokens: 2048 })).usagePolicy)
+  expect(responses.usagePolicy).toMatchObject({ canBoundTotalLiability: true, reasoning: 'included-in-completion' })
+  expect(plan(model({ protocol: 'openai-responses', baseUrl: 'https://relay.example/v1' })).usagePolicy.canBoundTotalLiability).toBe(false)
+})
+
 describe('no-demand tasks merge verified capability, user limits and input occupancy (SPEC-002)', () => {
   const plot = (content = '合成情节数据'): GenerationTask => ({ purpose: 'plot-tree-snapshot', output: 'structured-data',
     reasoningStage: 'planning', messages: [{ role: 'user', content }] })

@@ -4,6 +4,7 @@ import type { LLMFinishReason, ModelProfile, TokenUsage } from '../../src/shared
 import { VisibleStreamFilter } from './visible-stream'
 import { StreamTransportDiagnostics } from './transport-diagnostics'
 import { providerFailureCode } from './provider-context-length'
+import { readProviderJson } from './provider-http-failure'
 
 const ANTHROPIC_VERSION = '2023-06-01'
 
@@ -155,12 +156,10 @@ export class AnthropicProvider implements ILLMProvider {
       redirect: 'error',
     })
 
-    if (!res.ok) {
-      const text = await res.text()
-      return { success: false, content: '', finishReason: 'error', error: 'LLM_REQUEST_FAILED', httpFailure: { status: res.status, body: text } }
-    }
+    const read = await readProviderJson(res, model.apiKey)
+    if (!read.ok) return read.failure
 
-    const data = await res.json() as {
+    const data = read.data as {
       content?: Array<{ type?: string; text?: string }>
       stop_reason?: string | null
       usage?: AnthropicUsage

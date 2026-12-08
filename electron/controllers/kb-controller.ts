@@ -7,6 +7,8 @@ import { normalizeModelProfiles, type StoredModelProfile } from '../utils/model-
 import { GlobalConfig } from '../../src/shared/ipc-channels'
 import { isProjectSessionContext } from '../../src/shared/project-session-context'
 import { hasRequiredApiKey } from '../../src/shared/provider-presets'
+import { modelProtocolTraits, type EmbeddingProtocol } from '../../src/shared/model-protocols'
+import { embeddingBaseUrlFor } from '../llm/openai-responses-provider'
 import type { EmbeddingModel } from '../../src/shared/embedding-options'
 import { resolveRerankConfig, type RerankConfig } from '../../src/shared/rerank-config'
 import { isRerankFailure } from '../../src/shared/knowledge-ranking'
@@ -96,7 +98,7 @@ function isLegacyMigrationBlockedResult(value: unknown): boolean {
 
 const UNCONFIGURED_EMBEDDING_MODEL: EmbeddingModel = { provider: '', baseUrl: '', apiKey: '' }
 
-export function getEmbeddingConfig(): { protocol: 'openai' | 'gemini'; model: EmbeddingModel & { modelName: string } } | null {
+export function getEmbeddingConfig(): { protocol: EmbeddingProtocol; model: EmbeddingModel & { modelName: string } } | null {
   const config = readJsonFile<GlobalConfig>(GLOBAL_CONFIG_PATH, DEFAULT_GLOBAL_CONFIG)
   const configuredEmbeddingModelId = config.defaultEmbeddingModelId
   const targetModelId = configuredEmbeddingModelId || config.defaultModelId
@@ -106,10 +108,11 @@ export function getEmbeddingConfig(): { protocol: 'openai' | 'gemini'; model: Em
   const model = models.find((m) => m.id === targetModelId)
   if (!model) return null
   if (!configuredEmbeddingModelId && !model.purposes.includes('embedding')) return null
-  if (model.protocol === 'anthropic') return null
+  const protocol = modelProtocolTraits(model.protocol).embedding
+  if (protocol === null) return null
   return {
-    protocol: model.protocol as 'openai' | 'gemini',
-    model: { provider: model.provider ?? '', baseUrl: model.baseUrl ?? '', apiKey: model.apiKey ?? '', modelName: model.modelName, embeddingOptions: model.embeddingOptions },
+    protocol,
+    model: { provider: model.provider ?? '', baseUrl: embeddingBaseUrlFor(model.protocol, model.baseUrl ?? ''), apiKey: model.apiKey ?? '', modelName: model.modelName, embeddingOptions: model.embeddingOptions },
   }
 }
 

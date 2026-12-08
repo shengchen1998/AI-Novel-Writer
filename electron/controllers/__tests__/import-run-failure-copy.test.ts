@@ -56,6 +56,8 @@ vi.mock('../../services/import-source-identity-secret', () => ({ loadApplication
 import { registerDatabaseController } from '../db-controller'
 import { failureText, receivedIpcResult, resultFailure } from '../../../src/i18n/app-errors'
 import { errorLocaleForRun } from '../../../src/i18n/core'
+import { enUS } from '../../../src/i18n/messages/en-US'
+import { zhCN } from '../../../src/i18n/messages/zh-CN'
 import type { Locale } from '../../../src/i18n/types'
 import { shown } from '../../../src/i18n/__tests__/shown-locale'
 
@@ -189,5 +191,25 @@ describe('仓储写好的导入说明登记成目录文案后逐字不变', () =
     expect(shownFor(result, 'zh-CN')).toBe('项目或作者原稿清单已变化，请重新选择文件并确认预览。')
     expect(shownFor(result, 'en-US')).toBe('The project or author manuscript changed. Select the files again and confirm the preview.')
     expect(mocks.inspection.consume).not.toHaveBeenCalled()
+  })
+
+  const prepareArgs = [{ runId: 'run', stage: 'blueprints', batchId: 'b1' }, EXEC, PATH]
+  const commitArgs = ['run', 'blueprints', 'b1', EXEC, PATH]
+  it.each([
+    ['GENERATION_IMPORT_EFFECT_SOURCE_CHANGED', 'error.importEffectSourceChanged', 'db:import-run-effect-receipt-prepare', prepareArgs, mocks.runs.prepareEffectReceipt],
+    ['GENERATION_IMPORT_EFFECT_SOURCE_CHANGED', 'error.importEffectSourceChanged', 'db:import-run-effect-receipt-commit', commitArgs, mocks.runs.commitEffectReceipt],
+    ['GENERATION_IMPORT_EFFECT_MODEL_CHANGED', 'error.importEffectModelChanged', 'db:import-run-effect-receipt-prepare', prepareArgs, mocks.runs.prepareEffectReceipt],
+    ['GENERATION_IMPORT_EFFECT_MODEL_CHANGED', 'error.importEffectModelChanged', 'db:import-run-effect-receipt-commit', commitArgs, mocks.runs.commitEffectReceipt],
+    ['GENERATION_IMPORT_EFFECT_STALE', 'error.importEffectStale', 'db:import-run-effect-receipt-prepare', prepareArgs, mocks.runs.prepareEffectReceipt],
+    ['GENERATION_IMPORT_EFFECT_STALE', 'error.importEffectStale', 'db:import-run-effect-receipt-commit', commitArgs, mocks.runs.commitEffectReceipt],
+  ] as const)('%s（%s）在 %s 通道返回登记码与可操作提示，不退回通用校验失败', async (code, key, channel, args, repository) => {
+    repository.mockImplementation(() => { throw new Error(code) })
+    const result = await received(channel, args)
+    expect(result.success).toBe(false)
+    expect(result.failure).toEqual({ code })
+    expect(shownFor(result, 'zh-CN')).toBe(zhCN[key])
+    expect(shownFor(result, 'en-US')).toBe(enUS[key])
+    expect(shownFor(result, 'zh-CN')).not.toBe(CHECK_FAILED['zh-CN'])
+    expect(shownFor(result, 'en-US')).not.toBe(CHECK_FAILED['en-US'])
   })
 })

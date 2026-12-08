@@ -333,6 +333,31 @@ describe('workflow launch dialogs', () => {
     await vi.waitFor(() => expect(onConfirm).toHaveBeenCalledWith(['synopsis'], {}, { from: 1, to: 5 }, 600))
   })
 
+  it('#1140：AI 写完第 1–16 章后作者在说明后手写第 17–18 章，默认从第 19 章续写且可提交', async () => {
+    useProjectStore.setState({
+      currentProject: { ...project, novelConfig: { ...project.novelConfig, totalChapters: 24 } } as never,
+    })
+    const onConfirm = vi.fn().mockResolvedValue(undefined)
+    const source = { synopsis: '', totalChapters: 24, writingLanguage: 'zh-CN' as const }
+    source.synopsis = `${renderPlotOutlineSynopsis(Array.from({ length: 16 }, (_, index) => `## 第${index + 1}章：站${index + 1}\n列车停靠第${index + 1}站。`).join('\n\n'), 16, source)}\n\n## 第17章：作者手写\n作者写的第17章。\n\n## 第18章：作者手写\n作者写的第18章。`
+    await act(async () => root.render(
+      <ArchitectureConfirmDialog
+        isOpen
+        onClose={vi.fn()}
+        archStatus={{ premise: true, characters: true, worldbuilding: true, synopsis: true }}
+        confirmed={{ premise: true, characters: true, worldbuilding: true, synopsis: false }}
+        synopsisSource={source}
+        onConfirm={onConfirm}
+      />,
+    ))
+    await expect.element(page.getByRole('spinbutton', { name: '本次生成范围的起始章' })).toHaveValue(19)
+    await expect.element(page.getByText('续写', { exact: true })).toBeVisible()
+    await expect.element(page.getByText('接在第 18 章之后写第 19–23 章，已有章节不动。')).toBeVisible()
+    expect(document.querySelector('[role="alert"]')).toBeNull()
+    await act(async () => page.getByRole('button', { name: /确认生成/ }).click())
+    await vi.waitFor(() => expect(onConfirm).toHaveBeenCalledWith(['synopsis'], {}, { from: 19, to: 23 }, 600))
+  })
+
   it.each(['', '0', '-1', '1.5'])('rejects invalid synopsis range value %s without falling back to the whole book', async invalidFrom => {
     const onConfirm = vi.fn().mockResolvedValue(undefined)
     await act(async () => root.render(

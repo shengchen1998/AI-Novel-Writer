@@ -1,3 +1,5 @@
+import { modelProtocolTraits } from './model-protocols'
+
 export const CREATIVE_STRATEGIES = [
   'auto',
   'fluent-drafting',
@@ -25,8 +27,7 @@ export function isGeminiThinkingLevel(value: unknown): value is GeminiThinkingLe
 }
 
 export function reasoningAdapterFitsProtocol(protocol: unknown, adapter: ProviderReasoningDirective['adapter']): boolean {
-  if (adapter === 'gemini-thinking-budget' || adapter === 'gemini-thinking-level') return protocol === 'gemini'
-  return protocol !== 'gemini' && protocol !== 'anthropic'
+  return modelProtocolTraits(protocol).reasoningAdapters.includes(adapter)
 }
 
 export type ProviderReasoningDirective =

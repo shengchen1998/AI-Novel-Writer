@@ -117,6 +117,19 @@ describe('架构确认表单的前置说明按界面语言显示（#939）', () 
   })
 
   it.each([
+    ['zh-CN', '这个范围会切开已有的章节条目，或大纲里的分批说明和正文对不上。请换起止章；说明对不上时，补齐缺的章，有章只有标题时先补上内容，再从最后一章起选。'],
+    ['en-US', 'This range splits an existing chapter entry, or the outline’s batch notes no longer match its text. Choose other chapters; for the notes, fill any missing chapter and any chapter that has only a title, then start from the last chapter.'],
+    ['ja-JP', 'この範囲は既存の章の項目を分断するか、アウトラインの分割メモが本文と一致しません。別の章を選ぶか、メモが原因なら欠けた章を補い、見出しだけの章には内容を書き足してから最後の章から選んでください。'],
+  ] as const)('手写章只有标题时接着第 6 章写，提示先补上内容（%s）', async (locale, expected) => {
+    useInterface(locale)
+    const chapters = [1, 2, 3].map(n => `## 第${n}章：AI${n}\nAI写的第${n}章。`).join('\n\n')
+    const synopsis = `# 情节大纲\n\n${chapters}\n\n> 本大纲已覆盖至第 3 章（全书 10 章），其余章节将在后续批次继续生成。\n\n## 第4章：作者4\n作者写的第4章。\n\n## 第5章：作者5`
+    await renderDialog({ synopsisSource: { ...NO_OUTLINE, synopsis }, initialSynopsisRange: { from: 6, to: 6 } })
+
+    expect(page.getByRole('alert').element().textContent).toBe(expected)
+  })
+
+  it.each([
     ['zh-CN', '情节大纲范围无效。请选择第 1–10 章内连续的 1–10 章。'],
     ['en-US', 'Invalid plot-outline range. Select 1-10 consecutive chapters within chapters 1-10.'],
     ['ja-JP', 'プロットのアウトラインの範囲が無効です。第1–10章の中から、連続する1–10章を選んでください。'],

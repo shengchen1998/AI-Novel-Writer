@@ -62,7 +62,7 @@ describe('AnthropicProvider', () => {
   it('sends system messages separately, merges consecutive turns, and maps usage', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce({
       ok: true,
-      json: async () => ({
+      text: async () => JSON.stringify({
         content: [{ type: 'text', text: '正文' }],
         stop_reason: 'end_turn',
         usage: { input_tokens: 12, output_tokens: 34 },
@@ -108,7 +108,7 @@ describe('AnthropicProvider', () => {
   it.each(['max_tokens', 'model_context_window_exceeded'])('reports %s stop as a truncated response', async (stopReason) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({
       ok: true,
-      json: async () => ({
+      text: async () => JSON.stringify({
         content: [{ type: 'text', text: '被截断的正文' }],
         stop_reason: stopReason,
         usage: { input_tokens: 10, output_tokens: 20 },
@@ -140,7 +140,7 @@ describe('AnthropicProvider', () => {
     const expected = { promptTokens: 1030, completionTokens: 5, totalTokens: 1035 }
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({
       ok: true,
-      json: async () => ({ content: [{ type: 'text', text: '正文' }], stop_reason: 'end_turn', usage: { ...cached, output_tokens: 5 } }),
+      text: async () => JSON.stringify({ content: [{ type: 'text', text: '正文' }], stop_reason: 'end_turn', usage: { ...cached, output_tokens: 5 } }),
     }))
     const response = await new AnthropicProvider().generate(model, [{ role: 'user', content: '写正文' }], { temperature: 0.7, maxTokens: 1024 })
     expect(response.usage).toEqual(expected)
@@ -358,7 +358,7 @@ describe('AnthropicProvider', () => {
   it('omits temperature when the policy resolves it to undefined', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce({
       ok: true,
-      json: async () => ({ content: [{ type: 'text', text: '正文' }], stop_reason: 'end_turn' }),
+      text: async () => JSON.stringify({ content: [{ type: 'text', text: '正文' }], stop_reason: 'end_turn' }),
     })
     vi.stubGlobal('fetch', fetchMock)
 

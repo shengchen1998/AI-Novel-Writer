@@ -1,3 +1,4 @@
+import type { ModelProtocol } from './model-protocols'
 import type { GenerationOwnerChannels, GenerationOwnerEvents } from './generation-owner-contract'
 import type { AiSources } from './novel-config-ai-sources'
 import type { DamagedReviewCycle } from './damaged-review-cycle'
@@ -811,7 +812,7 @@ export interface ModelProfile {
   id: string
   name: string
   provider: 'openai' | 'gemini' | 'deepseek' | 'ollama' | 'bigmodel' | 'bigmodel-anthropic' | 'novelai' | 'xai' | 'siliconflow' | 'custom'
-  protocol: 'openai' | 'gemini' | 'anthropic'
+  protocol: ModelProtocol
   modelName: string
   apiKey: string
   baseUrl: string

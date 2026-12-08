@@ -7,6 +7,7 @@ import { planTaskBudget, S07_TASK_BUDGET_POLICY, type TaskBudgetDecision } from 
 import type { LLMGenerateOptions } from '../llm/provider.interface'
 import type { CreativeStrategy, GenerationReasoningStage } from '../../src/shared/reasoning-types'
 import { CREATIVE_STRATEGIES, REASONING_STAGES } from '../../src/shared/reasoning-types'
+import { modelProtocolTraits } from '../../src/shared/model-protocols'
 import { isDeepStrictEqual } from 'node:util'
 import { materialBudgetFrom, type ArchitecturePlanningIntent, type BeginGenerationRequest, type MaterialBudget, type PlanningGenerationScope } from '../../src/shared/generation-owner-contract'
 import { contextWindowOutputCap, resolveContextWindow } from '../../src/shared/model-profile-draft'
@@ -223,7 +224,7 @@ function resolvePhysicalLiability(model: ModelProfile, creativeStrategy: Creativ
   const endpoint = new URL(model.baseUrl)
   const official = endpoint.protocol === 'https:' && !endpoint.username && !endpoint.password && !endpoint.port
   const host = official ? endpoint.hostname : ''
-  const openai = host === 'api.openai.com' && model.protocol === 'openai'
+  const openai = host === 'api.openai.com' && modelProtocolTraits(model.protocol).family === 'openai'
   const deepseek = host === 'api.deepseek.com' && model.protocol === 'openai'
   const gemini = host === 'generativelanguage.googleapis.com' && model.protocol === 'gemini'
   const siliconV4 = ['api.siliconflow.cn', 'api.siliconflow.com'].includes(host) && model.protocol === 'openai'

@@ -4,7 +4,7 @@ import { ImportRunRepository } from '../../repositories/import-run-repository'
 import { BlueprintRepository } from '../../repositories/blueprint-repository'
 import { verifyM04ImportEffectLedger } from '../../migrations/m04-import-effect-ledger'
 import type { GenerationRunServiceDependencies } from '../generation-run-service'
-import { blueprintEffect, blueprintSlot, commitSlot, generateSlot, importGenerationFixture, openSlot, rootBudget, runBlueprints, runGlobal, runStyle, stop, type ImportGenerationFixture } from './import-generation-fixture'
+import { blueprintEffect, blueprintSlot, commitSlot, generateSlot, importGenerationFixture, model, openSlot, rootBudget, runBlueprints, runGlobal, runStyle, stop, type ImportGenerationFixture } from './import-generation-fixture'
 
 vi.mock('../../database', async importOriginal => ({ ...await importOriginal<typeof import('../../database')>(), getProjectDb: vi.fn(), getCurrentProjectPath: vi.fn() }))
 const cleanup: (() => void)[] = []
@@ -308,7 +308,7 @@ it('#1008 清空后旧请求先结束、再点「继续导入」：晚到的结�
   const oldEffect = { runId: RUN, stage: 'blueprints' as const, batchId: old.slot.batchId, ...blueprintEffect(RUN, f.chapters.slice(5))(old.handle) }
   const prepareOld = (execution: typeof old.execution) => () => ImportRunRepository.prepareEffectReceipt(oldEffect, execution, Date.now(), f.owner.assertImportGenerationSources)
   expect(prepareOld(old.execution)).toThrow('IMPORT_RUN_EXECUTION_STALE')
-  expect(prepareOld(ImportRunRepository.startOrResume(RUN, '继续导入的执行者').execution)).toThrow('GENERATION_IMPORT_EFFECT_SOURCE_CHANGED')
+  expect(prepareOld(ImportRunRepository.startOrResume(RUN, '继续导入的执行者').execution)).toThrow('GENERATION_IMPORT_EFFECT_STALE')
   expect(effects(f)).toEqual(before)
   const resumed = await continueAfterClear(f)
 
@@ -324,4 +324,88 @@ it('#1008 清空后指名沿用旧根：拒绝，不在已退役的根下开新�
   expect(() => openSlot(f, old.slot, execution, f.owner, old.handle.rootActionId)).toThrow('GENERATION_IMPORT_ROOT_CHANGED')
   expect(f.db.prepare('SELECT COUNT(*) FROM generation_runs').pluck().get()).toBe(runs)
   await old.land()
+}, 60_000)
+
+const SOURCE_CHANGES = [
+  ['角色名单（project_core.characters_arch）', (f: ImportGenerationFixture) => {
+    const before = f.db.prepare("SELECT characters_arch FROM project_core WHERE id='main'").pluck().get() as string | null
+    f.db.prepare("UPDATE project_core SET characters_arch=? WHERE id='main'").run('已批准导入角色：林岚（主角）')
+    return () => { f.db.prepare("UPDATE project_core SET characters_arch=? WHERE id='main'").run(before) }
+  }],
+  ['作品设定（project_core.global_guidance）', (f: ImportGenerationFixture) => {
+    const before = f.db.prepare("SELECT global_guidance FROM project_core WHERE id='main'").pluck().get() as string | null
+    f.db.prepare("UPDATE project_core SET global_guidance=? WHERE id='main'").run('更克制、偏悬疑叙事')
+    return () => { f.db.prepare("UPDATE project_core SET global_guidance=? WHERE id='main'").run(before) }
+  }],
+  ['模型参数（temperature）', () => {
+    const before = model.temperature
+    model.temperature = 0.25
+    const restore = () => { model.temperature = before }
+    cleanup.push(restore)
+    return restore
+  }],
+] as const
+
+it.each(SOURCE_CHANGES)('#1135 未提交批次完成期间%s改变：旧输出拒绝写入，「继续导入」只重跑这一批并提交，且回退来源后旧句柄仍不可提交', async (label, mutateSource) => {
+  const f = importGenerationFixture(cleanup, 10)
+  const secondBatch = f.chapters.slice(5)
+  const slot = blueprintSlot(RUN, secondBatch)
+  const { execution, handle: oldHandle } = await completedSecondBatch(f)
+
+  const revert = mutateSource(f)
+  const prepareOld = (lease: typeof execution) => () => ImportRunRepository.prepareEffectReceipt(
+    { runId: RUN, stage: 'blueprints', batchId: slot.batchId, ...blueprintEffect(RUN, secondBatch)(oldHandle) },
+    lease, Date.now(), f.owner.assertImportGenerationSources,
+  )
+  expect(prepareOld(execution)).toThrow(label.startsWith('模型') ? 'GENERATION_IMPORT_EFFECT_MODEL_CHANGED' : 'GENERATION_IMPORT_EFFECT_SOURCE_CHANGED')
+  expect(ImportRunRepository.getEffectReceipt(RUN, 'blueprints', slot.batchId)).toBeNull()
+  expect(blueprintChapters(f)).toEqual([1, 2, 3, 4, 5])
+  ImportRunRepository.fail(RUN, 'blueprints', { code: 'GENERATION_IMPORT_EFFECT_SOURCE_CHANGED' }, execution)
+
+  f.spy.mockClear()
+  f.current.dispatch = stop
+  const resumedExecution = ImportRunRepository.startOrResume(RUN, '继续导入的执行者').execution
+  expect(f.owner.readImportGeneration(slot)).toBeNull()
+  const newHandle = openSlot(f, slot, resumedExecution)
+  expect(newHandle.runId).not.toBe(oldHandle.runId)
+
+  revert()
+  expect(prepareOld(resumedExecution)).toThrow('GENERATION_IMPORT_EFFECT_STALE')
+  expect(ImportRunRepository.getEffectReceipt(RUN, 'blueprints', slot.batchId)).toBeNull()
+
+  mutateSource(f)
+  expect((await f.owner.executeImportGeneration({ execution: resumedExecution, handle: newHandle, ordinal: 0, task: blueprintTask })).outcome.status).toBe('completed')
+  commitSlot(f, slot, resumedExecution, blueprintEffect(RUN, secondBatch)(newHandle))
+  expect(f.spy).toHaveBeenCalledTimes(1)
+  expect(blueprintChapters(f)).toEqual(f.chapters.map(chapter => chapter.number))
+  expect(f.db.prepare('SELECT COUNT(*) FROM blueprints').pluck().get()).toBe(10)
+}, 60_000)
+
+it.each(SOURCE_CHANGES)('#1135 0 次请求的未提交批次在%s改变后，「继续导入」重开新运行只跑这一批且旧句柄不可再用', async (_label, mutateSource) => {
+  const f = importGenerationFixture(cleanup, 10)
+  await runGlobal(f)
+  await runStyle(f)
+  await runBlueprints(f, f.chapters.slice(0, 5))
+  const secondBatch = f.chapters.slice(5)
+  const slot = blueprintSlot(RUN, secondBatch)
+  const execution = ImportRunRepository.startOrResume(RUN, '合成执行器').execution
+  const oldHandle = openSlot(f, slot, execution)
+
+  mutateSource(f)
+  ImportRunRepository.fail(RUN, 'blueprints', { code: 'GENERATION_IMPORT_EFFECT_SOURCE_CHANGED' }, execution)
+
+  f.spy.mockClear()
+  f.current.dispatch = stop
+  const resumedExecution = ImportRunRepository.startOrResume(RUN, '继续导入的执行者').execution
+  expect(f.owner.readImportGeneration(slot)).toBeNull()
+  const newHandle = openSlot(f, slot, resumedExecution)
+  expect(newHandle.runId).not.toBe(oldHandle.runId)
+
+  await expect(f.owner.executeImportGeneration({ execution: resumedExecution, handle: oldHandle, ordinal: 0, task: blueprintTask }))
+    .rejects.toThrow('GENERATION_IMPORT_EFFECT_STALE')
+
+  expect((await f.owner.executeImportGeneration({ execution: resumedExecution, handle: newHandle, ordinal: 0, task: blueprintTask })).outcome.status).toBe('completed')
+  commitSlot(f, slot, resumedExecution, blueprintEffect(RUN, secondBatch)(newHandle))
+  expect(f.spy).toHaveBeenCalledTimes(1)
+  expect(blueprintChapters(f)).toEqual(f.chapters.map(chapter => chapter.number))
 }, 60_000)

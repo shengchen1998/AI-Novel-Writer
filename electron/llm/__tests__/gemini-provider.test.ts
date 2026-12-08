@@ -47,7 +47,7 @@ describe('GeminiProvider', () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ candidates: [{ content: { parts: [{ text: '正文' }] } }] }),
+        text: async () => JSON.stringify({ candidates: [{ content: { parts: [{ text: '正文' }] } }] }),
       })
       .mockResolvedValueOnce({
         ok: true,
@@ -81,7 +81,7 @@ describe('GeminiProvider', () => {
   ])('sends Gemini 3 thinkingLevel $thinkingLevel for $modelName in normal and streaming requests', async ({ modelName, strategy, stage, thinkingLevel }) => {
     const gemini3: ModelProfile = { ...model, provider: 'gemini', modelName, baseUrl: 'https://generativelanguage.googleapis.com', maxTokens: 65_536 }
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: '正文' }] }, finishReason: 'STOP' }] }) })
+      .mockResolvedValueOnce({ ok: true, text: async () => JSON.stringify({ candidates: [{ content: { parts: [{ text: '正文' }] }, finishReason: 'STOP' }] }) })
       .mockResolvedValueOnce({ ok: true, body: { getReader: () => ({ read: vi.fn().mockResolvedValue({ done: true }) }) } })
     vi.stubGlobal('fetch', fetchMock)
     const resolved = resolveGenerationParameters(gemini3, { maxTokens: 512, creativeStrategy: strategy, reasoningStage: stage })
@@ -98,7 +98,7 @@ describe('GeminiProvider', () => {
   })
 
   it('lets the caller cancel a non-streaming request', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ candidates: [] }) })
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, text: async () => JSON.stringify({ candidates: [] }) })
     vi.stubGlobal('fetch', fetchMock)
     const controller = new AbortController()
     await new GeminiProvider().generate(model, [{ role: 'user', content: 'hi' }], { temperature: 0.7, maxTokens: 16, signal: controller.signal })
@@ -109,7 +109,7 @@ describe('GeminiProvider', () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ candidates: [{ content: { parts: [{ text: '正文' }] } }] }),
+        text: async () => JSON.stringify({ candidates: [{ content: { parts: [{ text: '正文' }] } }] }),
       })
       .mockResolvedValueOnce({
         ok: true,
@@ -136,7 +136,7 @@ describe('GeminiProvider', () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ candidates: [{ content: { parts: [{ text: '正文' }] } }] }),
+        text: async () => JSON.stringify({ candidates: [{ content: { parts: [{ text: '正文' }] } }] }),
       })
       .mockResolvedValueOnce({
         ok: true,
@@ -165,7 +165,7 @@ describe('GeminiProvider', () => {
   it('requests application JSON when the caller requires a JSON object', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ candidates: [{ content: { parts: [{ text: '{}' }] } }] }),
+      text: async () => JSON.stringify({ candidates: [{ content: { parts: [{ text: '{}' }] } }] }),
     })
     vi.stubGlobal('fetch', fetchMock)
 
@@ -207,7 +207,7 @@ describe('GeminiProvider', () => {
   it('maps Gemini MAX_TOKENS to a structured length completion state', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({
+      text: async () => JSON.stringify({
         candidates: [{ content: { parts: [{ text: '被截断' }] }, finishReason: 'MAX_TOKENS' }],
       }),
     })
@@ -226,7 +226,7 @@ describe('GeminiProvider', () => {
   it('does not treat a Gemini HTTP response without finishReason as a completed generation', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({
+      text: async () => JSON.stringify({
         candidates: [{ content: { parts: [{ text: '传输已结束但完成原因未知' }] } }],
       }),
     }))
@@ -244,7 +244,7 @@ describe('GeminiProvider', () => {
   it('keeps omitted Gemini usage fields unknown instead of inventing zeros', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({
+      text: async () => JSON.stringify({
         candidates: [{ content: { parts: [{ text: '完成' }] }, finishReason: 'STOP' }],
         usageMetadata: { promptTokenCount: 10 },
       }),
@@ -415,7 +415,7 @@ describe('Gemini thinking token usage', () => {
   const usageMetadata = { promptTokenCount: 20, candidatesTokenCount: 60, thoughtsTokenCount: 830, totalTokenCount: 910 }
 
   it('counts thinking tokens in the output of a normal request', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, text: async () => JSON.stringify({
       candidates: [{ content: { parts: [{ text: '正文' }] }, finishReason: 'STOP' }], usageMetadata }) }))
     const response = await new GeminiProvider().generate(model, [{ role: 'user', content: '写正文' }], { temperature: 0.2, maxTokens: 512 })
     expect(response.usage).toEqual({ promptTokens: 20, completionTokens: 890, totalTokens: 910 })
@@ -441,7 +441,7 @@ describe('Gemini thinking token usage', () => {
   })
 
   it('ignores usage counts that are not numbers', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, text: async () => JSON.stringify({
       candidates: [{ content: { parts: [{ text: '正文' }] }, finishReason: 'STOP' }],
       usageMetadata: { promptTokenCount: '20', candidatesTokenCount: '60', thoughtsTokenCount: 830, totalTokenCount: 910 } }) }))
     const response = await new GeminiProvider().generate(model, [{ role: 'user', content: '写正文' }], { temperature: 0.2, maxTokens: 512 })
@@ -449,7 +449,7 @@ describe('Gemini thinking token usage', () => {
   })
 
   it('keeps output usage when a model reports no thinking tokens', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, text: async () => JSON.stringify({
       candidates: [{ content: { parts: [{ text: '正文' }] }, finishReason: 'STOP' }],
       usageMetadata: { promptTokenCount: 20, candidatesTokenCount: 60, totalTokenCount: 80 } }) }))
     const response = await new GeminiProvider().generate(model, [{ role: 'user', content: '写正文' }], { temperature: 0.2, maxTokens: 512 })

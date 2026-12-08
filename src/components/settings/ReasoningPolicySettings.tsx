@@ -154,7 +154,7 @@ export function ModelReasoningOverrideSettings({
             ? `thinking_level=${resolution.providerDirective.thinkingLevel}`
             : resolution.providerDirective.adapter === 'deepseek-v4-thinking'
               ? `thinking=${resolution.providerDirective.thinking}${resolution.providerDirective.thinking === 'enabled' && resolution.providerDirective.reasoningEffort ? `; reasoning_effort=${resolution.providerDirective.reasoningEffort}` : ''}`
-              : `${resolution.providerDirective.adapter === 'siliconflow-v4-thinking' ? 'enable_thinking=true; ' : ''}reasoning_effort=${resolution.providerDirective.reasoningEffort}`}
+              : `${resolution.providerDirective.adapter === 'siliconflow-v4-thinking' ? 'enable_thinking=true; ' : ''}${model.protocol === 'openai-responses' ? 'reasoning.effort' : 'reasoning_effort'}=${resolution.providerDirective.reasoningEffort}`}
         </span>}
       </span>
     </div>

@@ -3,6 +3,7 @@ import type { LLMFinishReason, ModelProfile, TokenUsage } from '../../src/shared
 import { VisibleStreamFilter } from './visible-stream'
 import { StreamTransportDiagnostics } from './transport-diagnostics'
 import { providerFailureCode } from './provider-context-length'
+import { readProviderJson } from './provider-http-failure'
 
 function assertVisibleStreamPayload(value: unknown): void {
   const record = (input: unknown): input is Record<string, unknown> =>
@@ -119,12 +120,10 @@ export class GeminiProvider implements ILLMProvider {
       signal: opts.signal,
     })
 
-    if (!res.ok) {
-      const text = await res.text()
-      return { success: false, content: '', finishReason: 'error', error: 'LLM_REQUEST_FAILED', httpFailure: { status: res.status, body: text } }
-    }
+    const read = await readProviderJson(res, model.apiKey)
+    if (!read.ok) return read.failure
 
-    const data = await res.json() as {
+    const data = read.data as {
       candidates?: Array<{
         content?: { parts?: Array<{ text?: string }> }
         finishReason?: string | null

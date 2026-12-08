@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OpenAIProvider } from '../openai-provider'
 import { GeminiProvider } from '../gemini-provider'
+import { OpenAIResponsesProvider } from '../openai-responses-provider'
 import { VisibleStreamFilter } from '../visible-stream'
 import type { ModelProfile } from '../../../src/shared/ipc-channels'
 
@@ -69,6 +70,21 @@ describe('durable owner visible-only provider boundary', () => {
     expect(options.onDone).toHaveBeenCalledExactlyOnceWith(' 甲乙 \n', { promptTokens: 10, completionTokens: 20, totalTokens: 30 }, 'stop')
     expect(options.onUsageEvidence).toHaveBeenCalledExactlyOnceWith({ usage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 }, reasoningTokens: 7,
       accounting: 'included-in-completion', totalIncludesReasoning: true, protocol: 'openai' })
+    expect(options.onReasoning.mock.calls.flat().join('')).toBe('protocol secretinband secret')
+  })
+  it('keeps Responses reasoning summaries and split in-band thought out of the visible text', async () => {
+    const event = (payload: Record<string, unknown>) => `data: ${JSON.stringify(payload)}\n\n`
+    stream([
+      event({ type: 'response.reasoning_summary_text.delta', delta: 'protocol secret' }),
+      event({ type: 'response.output_text.delta', delta: ' 甲<th' }),
+      event({ type: 'response.output_text.delta', delta: 'ink>inband secret</think>乙 \n' }),
+      event({ type: 'response.completed', response: { status: 'completed', usage: { input_tokens: 10, output_tokens: 20, total_tokens: 30, output_tokens_details: { reasoning_tokens: 7 } } } }),
+    ])
+    const options = callbacks()
+    await new OpenAIResponsesProvider().generateStream({ ...model, protocol: 'openai-responses' }, [], options)
+    expect(options.onError).not.toHaveBeenCalled()
+    expect(options.onChunk.mock.calls.flat().join('')).toBe(' 甲乙 \n')
+    expect(options.onDone).toHaveBeenCalledExactlyOnceWith(' 甲乙 \n', { promptTokens: 10, completionTokens: 20, totalTokens: 30 }, 'stop')
     expect(options.onReasoning.mock.calls.flat().join('')).toBe('protocol secretinband secret')
   })
   it('retains only the visible prefix after a transport failure', async () => {

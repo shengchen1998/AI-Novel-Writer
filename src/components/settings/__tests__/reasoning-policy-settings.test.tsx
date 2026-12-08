@@ -127,4 +127,27 @@ describe('reasoning policy settings', () => {
     expect(markup).toContain('已映射')
     expect(markup).not.toContain('不支持 / 不发送参数')
   })
+
+  it('previews the reasoning field each protocol actually sends', () => {
+    useLocaleStore.setState({ locale: 'zh-CN' })
+    const responses: ModelProfile = {
+      ...grok,
+      id: 'responses',
+      provider: 'custom',
+      protocol: 'openai-responses',
+      modelName: 'gpt-5.5',
+      baseUrl: 'https://relay.example/v1',
+      reasoningMapping: {
+        adapter: 'openai-reasoning-effort',
+        supportedEfforts: ['low', 'medium', 'high'],
+        providerValues: { low: 'low', medium: 'medium', high: 'high' },
+      },
+    }
+    const wire = (model: ModelProfile) => [...renderToStaticMarkup(
+      <ReasoningPolicySettings model={model} onModelChange={() => {}} />,
+    ).matchAll(/data-reasoning-wire="[^"]*">([^<]*)</gu)].map(match => match[1])
+
+    expect(wire(responses)).toEqual(['reasoning.effort=high', 'reasoning.effort=high', 'reasoning.effort=high'])
+    expect(wire({ ...responses, protocol: 'openai' })).toEqual(['reasoning_effort=high', 'reasoning_effort=high', 'reasoning_effort=high'])
+  })
 })

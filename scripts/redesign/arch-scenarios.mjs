@@ -220,6 +220,14 @@ const PROLOGUE_ONLY = `# 情节大纲
 ## 第0章：序章
 ${'守塔人在风暴前夜听见第十三声钟，灯塔从那一夜起熄灭。'.repeat(3)}`
 const seedShortSections = seedArch({ clear: ['worldbuilding', 'synopsis'], totalChapters: 24, core: { worldbuilding: SHORT_WORLD, synopsis: PROLOGUE_ONLY } })
+const AUTHOR_APPENDED = ['## 第6章：作者手写的追兵\n林岚在码头甩开追兵，把账册藏进灯塔。', '## 第7章：作者手写的钟声\n第十三声钟响，守塔人交出钥匙。']
+const AUTHOR_APPENDED_OUTLINE = `# 情节大纲
+
+${Array.from({ length: 5 }, (_, index) => `## 第${index + 1}章：旧港${index + 1}\n林岚追查第${index + 1}条线索。`).join('\n\n')}
+
+> 本大纲已覆盖至第 5 章（全书 24 章），其余章节将在后续批次继续生成。
+
+${AUTHOR_APPENDED.join('\n\n')}`
 
 async function stallOutlineBatchAndChangeModel(context, to) {
   const { page, invoke, fake } = context
@@ -376,6 +384,26 @@ export const ARCH_SCENARIOS = {
     const after = outlineChapters((await readCore(context)).synopsis)
     assert.deepEqual(Object.keys(after).map(Number), Array.from({ length: 24 }, (_, index) => index + 1), '续写后 1～24 章各一次')
     for (let number = 1; number <= 16; number++) assert.equal(after[number], before[number], `第 ${number} 章没有被改动`)
+  } },
+
+  'arch-author-appended': { model: true, setup: seedArch({ clear: ['synopsis'], totalChapters: 24, core: { synopsis: AUTHOR_APPENDED_OUTLINE } }), run: async context => {
+    const { page } = context
+    await openArchitecture(page)
+    await arch.badge(page, 'synopsis').filter({ hasText: '部分完成 · 7 / 24 章' }).waitFor({ timeout: 30_000 })
+    await arch.section(page, 'synopsis').getByRole('button', { name: '续写第 8 章起' }).click()
+    assert.equal(await arch.dialog(page).getByRole('spinbutton', { name: '本次生成范围的起始章' }).inputValue(), '8')
+    assert.equal(await arch.dialog(page).locator('.arch-range-effect').innerText(), '接在第 7 章之后写第 8–12 章，已有章节不动。')
+    assert.equal(await arch.dialog(page).locator('.arch-range-issue').count(), 0, '不报切开章节或说明对不上')
+    await arch.setRange(page, 8, 9)
+    await arch.startGenerate(page)
+    await waitForRunDone(page)
+    await arch.badge(page, 'synopsis').filter({ hasText: '部分完成 · 9 / 24 章' }).waitFor({ timeout: 30_000 })
+    const synopsis = (await readCore(context)).synopsis
+    for (const entry of AUTHOR_APPENDED) assert.ok(synopsis.includes(entry), '作者手写章逐字保留')
+    outlineChapters(synopsis)
+    assert.deepEqual([...synopsis.matchAll(/^## 第(\d+)章：/gmu)].map(match => Number(match[1])), Array.from({ length: 9 }, (_, index) => index + 1), '章节按正文顺序为 1～9')
+    assert.deepEqual(synopsis.split('\n').filter(line => line.startsWith('> 本大纲已覆盖至')), ['> 本大纲已覆盖至第 9 章（全书 24 章），其余章节将在后续批次继续生成。'])
+    return { coveredTo: 9 }
   } },
 
   'arch-model-change': { model: true, setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
@@ -601,6 +629,13 @@ export const ARCH_SCENARIOS = {
     await arch.waitReady(page)
     await context.shoot('orui-outline-recovery-continue')
     return { chapters }
+  } },
+  'orui-outline-recovery-save-rejected': { model: true, setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
+    const recovery = await openStoppedOutlineDraft(context)
+    await recovery.getByLabel('保存到第几章').fill('3')
+    await recovery.getByRole('button', { name: '保存恢复大纲' }).click()
+    await recovery.getByText('原有范围外内容和文末的分批说明须保持不变。', { exact: false }).waitFor({ timeout: 20_000 })
+    await context.shoot('orui-outline-recovery-save-rejected')
   } },
   'orui-outline-recovery-blocked': { model: true, setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
     const { page, invoke } = context

@@ -234,26 +234,98 @@ export function plotOutlineSourceInvalidText(synopsis: string, locale: Locale): 
 }
 
 export function plotOutlineConfirmedPrefix(expected: PlotOutlineRangeSource, range: PlotOutlineRange): string {
+  return confirmedOutline(expected, range).prefix
+}
+
+function confirmedOutline(expected: PlotOutlineRangeSource, range: PlotOutlineRange): { source: PlotOutlineRangeSource; prefix: string } {
+  try { return { source: expected, prefix: documentConfirmedPrefix(expected, range) } } catch (error) {
+    const appended = withAuthorAppendedChapters(expected)?.source
+    if (!appended) throw error
+    return { source: appended, prefix: documentConfirmedPrefix(appended, range) }
+  }
+}
+
+function appendAfterCoverage(accepted: PlotOutlineRangeSource, covered: number, body: string, to: number): string {
+  const tail = (chapter: number) => chapter < accepted.totalChapters ? plotOutlineCoverageNote(chapter, accepted.totalChapters, accepted.writingLanguage) : ''
+  return [accepted.synopsis.slice(0, -tail(covered).length).trimEnd(), body.trim(), tail(to)].filter(Boolean).join('\n\n')
+}
+
+type ContinuableDocument =
+  | { source: PlotOutlineRangeSource; via: 'as-is' | 'trailing-note' }
+  | { source: PlotOutlineRangeSource; via: 'middle-note'; covered: number }
+
+function withAuthorAppendedChapters(source: PlotOutlineRangeSource): ContinuableDocument | null {
+  const note = (chapter: number) => plotOutlineCoverageNote(chapter, source.totalChapters, source.writingLanguage)
+  const text = source.synopsis.replaceAll('\r\n', '\n').trimEnd()
+  const all = headings(text), lastChapter = lastEntryChapter(all)
+  const trailing = all.find(entry => entry.to < lastChapter && text.endsWith(`\n\n${note(entry.to)}`))
+  const middle = splitAuthorAppendedChapters(source, text, null)
+  if (middle) return { ...middle, via: 'middle-note' }
+  const fromTrailing = trailing ? splitAuthorAppendedChapters(source, text.slice(0, -note(trailing.to).length).trimEnd(), trailing) : null
+  return fromTrailing && { source: fromTrailing.source, via: 'trailing-note' }
+}
+
+function splitAuthorAppendedChapters(source: PlotOutlineRangeSource, text: string, trailing: { to: number } | null): { source: PlotOutlineRangeSource; covered: number } | null {
+  const note = (chapter: number) => plotOutlineCoverageNote(chapter, source.totalChapters, source.writingLanguage)
+  const entries = headings(text)
+  for (let index = entries.length - 1; index > 0; index--) {
+    const covered = entries[index].from - 1
+    if (trailing && covered !== trailing.to) continue
+    const head = text.slice(0, entries[index].index).trimEnd()
+    const base = { ...source, synopsis: trailing ? `${head}\n\n${note(covered)}` : head }
+    if (!base.synopsis.endsWith(note(covered))) continue
+    const appended = entries.slice(index)
+    const chapters = appended.map((entry, offset) => text.slice(entry.index, appended[offset + 1]?.index).trim())
+    const last = covered + appended.length
+    if (covered < 1 || last > source.totalChapters || lastEntryChapter(headings(base.synopsis)) !== covered || !appended.every((entry, offset) => entry.from === covered + 1 + offset
+      && validPlotOutlineEntry(chapters[offset], entry.from) && !/本大纲未完成|This outline is incomplete/u.test(chapters[offset]))) return null
+    try {
+      documentConfirmedPrefix(base, { from: covered + 1, to: covered + 1 })
+      return { source: { ...source, synopsis: appendAfterCoverage(base, covered, chapters.join('\n\n'), last) }, covered }
+    } catch { return null }
+  }
+  return null
+}
+
+function contiguousChaptersEnd(entries: ReturnType<typeof headings>): number | null {
+  let next = entries[0]?.from === 0 ? 0 : 1
+  for (const entry of entries) {
+    if (entry.from !== next || entry.to < entry.from) return null
+    next = entry.to + 1
+  }
+  return next
+}
+
+export function plotOutlineCoversBook(source: Pick<PlotOutlineRangeSource, 'synopsis' | 'totalChapters'>): boolean {
+  const entries = headings(source.synopsis), next = contiguousChaptersEnd(entries)
+  return next !== null && next > 1 && next > source.totalChapters
+    && entries.every((entry, index) => source.synopsis.slice(entry.end, entries[index + 1]?.index).split('\n')
+      .some(line => line.trim() && !isPlotOutlineCoverageNote(line.trim())))
+}
+
+export function plotOutlineLastEntryText(synopsis: string): string {
+  return synopsis.slice(headings(synopsis).at(-1)?.index ?? 0)
+}
+
+function documentConfirmedPrefix(expected: PlotOutlineRangeSource, range: PlotOutlineRange): string {
   const entries = headings(expected.synopsis)
   if (chapterOrderIssue(entries)) throw new Error('GENERATION_PLOT_OUTLINE_PREFIX_INVALID')
   if (entries.some(entry => entry.from < range.from && entry.to >= range.from || entry.from <= range.to && entry.to > range.to))
     throw new Error('GENERATION_PLOT_OUTLINE_PREFIX_INVALID')
   if (range.from === 1) return ''
   const before = entries.filter(entry => entry.to < range.from)
-  let next = before[0]?.from === 0 ? 0 : 1
-  for (const entry of before) {
-    if (entry.from !== next || entry.to < entry.from) throw new Error('GENERATION_PLOT_OUTLINE_PREFIX_INVALID')
-    next = entry.to + 1
-  }
-  if (next !== range.from || !before.length) throw new Error('GENERATION_PLOT_OUTLINE_PREFIX_INVALID')
+  if (contiguousChaptersEnd(before) !== range.from || !before.length) throw new Error('GENERATION_PLOT_OUTLINE_PREFIX_INVALID')
   const following = entries.find(entry => entry.from >= range.from)
   if (following) return expected.synopsis.slice(before[0].index, following.index).trim()
   const title = `# ${expected.writingLanguage === 'en-US' ? 'Plot Outline' : '情节大纲'}\n\n`
   const suffix = renderPlotOutlineSynopsis('', range.from - 1, expected).slice(title.length)
-  if (!expected.synopsis.startsWith(title) || !suffix || !expected.synopsis.endsWith(suffix)) throw new Error('GENERATION_PLOT_OUTLINE_PREFIX_INVALID')
-  const prefix = expected.synopsis.slice(title.length, -suffix.length).trim()
-  if (!prefix || renderPlotOutlineSynopsis(prefix, range.from - 1, expected) !== expected.synopsis) throw new Error('GENERATION_PLOT_OUTLINE_PREFIX_INVALID')
-  return prefix
+  if (!suffix) throw new Error('GENERATION_PLOT_OUTLINE_PREFIX_INVALID')
+  const head = expected.synopsis.slice(0, before[0].index), entriesText = expected.synopsis.slice(before[0].index)
+  const chapters = entriesText.slice(0, -suffix.length).trimEnd()
+  if (`${chapters}
+
+${suffix}` !== entriesText) throw new Error('GENERATION_PLOT_OUTLINE_PREFIX_INVALID')
+  return `${head.startsWith(title) ? head.slice(title.length) : head}${chapters}`.trim()
 }
 
 export type PlotOutlineRangeEffect =
@@ -306,8 +378,32 @@ function stripStandardTitle(text: string, title: string): string {
   return text.slice(0, firstEntry).replace(new RegExp(`^${title}[\\t \\r]*(?:\\n|$)(?:[\\t \\r]*\\n)*`, 'mu'), '') + text.slice(firstEntry)
 }
 
-export function renderPlotOutlineRange(body: string, range: PlotOutlineRange, expected: PlotOutlineRangeSource): string {
-  plotOutlineConfirmedPrefix(expected, range)
+function continuableDocument(source: PlotOutlineRangeSource): ContinuableDocument | null {
+  const next = lastEntryChapter(headings(source.synopsis)) + 1
+  try { documentConfirmedPrefix(source, { from: next, to: next }); return { source, via: 'as-is' } } catch { return withAuthorAppendedChapters(source) }
+}
+
+function rewritesCoverageBoundary(original: ContinuableDocument | null, range: PlotOutlineRange): original is Extract<ContinuableDocument, { via: 'middle-note' }> {
+  return original?.via === 'middle-note' && range.from <= original.covered && original.covered <= range.to
+}
+
+export function renderPlotOutlineRange(body: string, range: PlotOutlineRange, expected: PlotOutlineRangeSource, runRange: PlotOutlineRange = range): string {
+  const original = continuableDocument(expected)
+  if (rewritesCoverageBoundary(original, runRange)) return writePlotOutlineRange(body, range, original.source)
+  const written = writePlotOutlineRange(body, range, expected)
+  if (!original || original.via === 'as-is') return written
+  const result = { ...expected, synopsis: written }
+  return continuableDocument(result) || plotOutlineCoversBook(result) ? written : writePlotOutlineRange(body, range, original.source)
+}
+
+function plotOutlineRangeWrites(body: string, range: PlotOutlineRange, expected: PlotOutlineRangeSource, runRange: PlotOutlineRange): string[] {
+  const original = continuableDocument(expected)
+  if (rewritesCoverageBoundary(original, runRange)) return [writePlotOutlineRange(body, range, original.source)]
+  return [writePlotOutlineRange(body, range, expected), ...original && original.via !== 'as-is' ? [writePlotOutlineRange(body, range, original.source)] : []]
+}
+
+function writePlotOutlineRange(body: string, range: PlotOutlineRange, expected: PlotOutlineRangeSource): string {
+  const accepted = confirmedOutline(expected, range).source
   const entries = headings(expected.synopsis)
   if (!entries.length) return renderPlotOutlineSynopsis(body, range.to, expected)
   const start = entries.find(entry => entry.from >= range.from)
@@ -323,7 +419,7 @@ export function renderPlotOutlineRange(body: string, range: PlotOutlineRange, ex
     const authored = stripStaleCoverageNotes(stripStandardTitle(expected.synopsis.trim(), title.trim()))
     return renderPlotOutlineSynopsis(joinPlotOutlineEntries(authored, body), range.to, expected)
   }
-  return renderPlotOutlineSynopsis(joinPlotOutlineEntries(plotOutlineConfirmedPrefix(expected, range), body), range.to, expected)
+  return appendAfterCoverage(accepted, range.from - 1, body, range.to)
 }
 
 export function validPlotOutlineAuthorPrefix(synopsis: string, progress: Pick<PlotOutlineProgress, 'range' | 'sourceExpected' | 'confirmedPrefix'>, range: PlotOutlineRange): boolean {
@@ -339,7 +435,7 @@ export function validPlotOutlineAuthorPrefix(synopsis: string, progress: Pick<Pl
   const authored = synopsis.slice(entries[0].index, end).trim()
   const authoredEntries = headings(authored)
   return authoredEntries.every((entry, index) => validPlotOutlineEntry(authored.slice(entry.index, authoredEntries[index + 1]?.index).trim(), range.from + index))
-    && renderPlotOutlineRange(authored, range, expected) === synopsis
+    && plotOutlineRangeWrites(authored, range, expected, progress.range).includes(synopsis)
 }
 
 export function plotOutlineSourceInvalid(progress: Pick<PlotOutlineProgress, 'cursor'>): boolean {
@@ -367,7 +463,7 @@ export function plotOutlineRecoveryDraft(progress: PlotOutlineProgress): string 
     if (completed && (progress.cursor.kind === 'stopped' || progress.cursor.kind === 'request')) body = joinPlotOutlineEntries(body, heading)
     to = Math.min(group.to, progress.range.to)
   }
-  return renderPlotOutlineRange(body, { from: progress.range.from, to }, progress.sourceExpected)
+  return renderPlotOutlineRange(body, { from: progress.range.from, to }, progress.sourceExpected, progress.range)
 }
 
 function plotOutlinePrologue(synopsis: string): string {

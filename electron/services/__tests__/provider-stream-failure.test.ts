@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { GeminiProvider } from '../../llm/gemini-provider'
 import { OpenAIProvider } from '../../llm/openai-provider'
+import { OpenAIResponsesProvider } from '../../llm/openai-responses-provider'
+import type { ILLMProvider } from '../../llm/provider.interface'
 import type { ModelProfile } from '../../../src/shared/ipc-channels'
 import { providerStreamFailureCode } from '../main-generation-owner'
 
@@ -10,6 +12,7 @@ const openAIModel: ModelProfile = {
   apiKey: 'test-key', baseUrl: 'https://api.example.com/v1', temperature: 0.7, maxTokens: 512, purposes: ['generation'],
 }
 const geminiModel: ModelProfile = { ...openAIModel, id: 'gemini-test', provider: 'gemini', protocol: 'gemini', baseUrl: 'https://gemini.example.com' }
+const responsesModel: ModelProfile = { ...openAIModel, id: 'responses-test', protocol: 'openai-responses' }
 
 function streamBody(...chunks: string[]) {
   const encoder = new TextEncoder()
@@ -21,11 +24,11 @@ function streamBody(...chunks: string[]) {
   }) }
 }
 
-async function classify(provider: OpenAIProvider | GeminiProvider, model: ModelProfile, response: unknown): Promise<string> {
+async function classify(provider: ILLMProvider, model: ModelProfile, response: unknown): Promise<string> {
   return classifyFetch(provider, model, vi.fn().mockResolvedValue(response))
 }
 
-async function classifyFetch(provider: OpenAIProvider | GeminiProvider, model: ModelProfile, fetch: unknown): Promise<string> {
+async function classifyFetch(provider: ILLMProvider, model: ModelProfile, fetch: unknown): Promise<string> {
   vi.stubGlobal('fetch', fetch)
   const onError = vi.fn()
   await provider.generateStream(model, [{ role: 'user', content: 'write' }], {
@@ -49,11 +52,14 @@ describe('main generation provider failure classification', () => {
   it('treats a stream that ends before the completion marker as a network failure', async () => {
     const body = streamBody('data: {"choices":[{"delta":{"content":"半句"}}]}\n\n')
     await expect(classify(new OpenAIProvider(), openAIModel, { ok: true, status: 200, body })).resolves.toBe('NETWORK_ERROR')
+    const responsesBody = streamBody('data: {"type":"response.output_text.delta","delta":"半句"}\n\n')
+    await expect(classify(new OpenAIResponsesProvider(), responsesModel, { ok: true, status: 200, body: responsesBody })).resolves.toBe('NETWORK_ERROR')
   })
 
   it('treats a damaged stream as a provider failure', async () => {
     const body = streamBody('data: {not json}\n\n')
     await expect(classify(new OpenAIProvider(), openAIModel, { ok: true, status: 200, body })).resolves.toBe('GENERATION_PROVIDER_FAILED')
+    await expect(classify(new OpenAIResponsesProvider(), responsesModel, { ok: true, status: 200, body: streamBody('data: {not json}\n\n') })).resolves.toBe('GENERATION_PROVIDER_FAILED')
   })
 
   it('treats an HTTP error as a provider failure', async () => {
@@ -64,7 +70,8 @@ describe('main generation provider failure classification', () => {
 
   const connectFailure = () => new TypeError('fetch failed', { cause: Object.assign(new Error('connect ENETUNREACH'), { code: 'ENETUNREACH' }) })
   const readFailure = () => new TypeError('terminated', { cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' }) })
-  const providers = [['OpenAI', new OpenAIProvider(), openAIModel], ['Gemini', new GeminiProvider(), geminiModel]] as const
+  const providers = [['OpenAI', new OpenAIProvider(), openAIModel], ['Gemini', new GeminiProvider(), geminiModel],
+    ['OpenAI Responses', new OpenAIResponsesProvider(), responsesModel]] as const
 
   it.each(providers)('treats a rejected %s request as a network failure', async (_name, provider, model) => {
     await expect(classifyFetch(provider, model, vi.fn().mockRejectedValue(connectFailure()))).resolves.toBe('NETWORK_ERROR')

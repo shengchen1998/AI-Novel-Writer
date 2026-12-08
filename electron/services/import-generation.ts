@@ -24,7 +24,12 @@ function anotherImport(root: GenerationClick | undefined, importRunId: string): 
 }
 
 export class ImportGeneration {
-  constructor(private readonly db: Database.Database, private readonly runs: GenerationRunRepository, private readonly projectId: string) {}
+  constructor(
+    private readonly db: Database.Database,
+    private readonly runs: GenerationRunRepository,
+    private readonly projectId: string,
+    private readonly sourcesCurrent: (run: DurableGenerationRun) => boolean = () => true,
+  ) {}
   find(slot: ImportGenerationSlot): DurableGenerationRun | undefined {
     const key = importGenerationSlotKey(slot)
     if (this.runs.sealedClaims((click, root) => click.projectId === this.projectId && IMPORT_OPERATIONS.has(click.operation)
@@ -83,6 +88,7 @@ export class ImportGeneration {
     const budget = this.runs.budget(run.rootActionId)
     if (budget.attempts.some(attempt => ['reserved', 'dispatch-marked'].includes(attempt.status))) return false
     if (this.rejected(run)) return true
+    if (!this.sourcesCurrent(run)) return true
     return this.hasAttempts(run) ? budget.root.status === 'cancelled' : !this.rootCanDispatch(run.rootActionId)
   }
   abandonIfRootStopped(run: DurableGenerationRun): void {
@@ -99,6 +105,7 @@ export class ImportGeneration {
     if (!run.binding.sourceManifest.importSlot) return
     const slot = this.context(run).slot
     if (ImportRunRepository.getEffectReceipt(slot.runId, slot.stage, slot.batchId)) throw new Error('GENERATION_IMPORT_EFFECT_SEALED')
+    if (this.find(slot)?.runId !== run.runId || this.runs.importRetired(run.runId)) throw new Error('GENERATION_IMPORT_EFFECT_STALE')
   }
   private assertSlotRunning(slot: ImportGenerationSlot): void {
     const state = this.db.prepare('SELECT stage,status,cancel_requested FROM import_runs WHERE id=?').get(slot.runId) as { stage: string; status: string; cancel_requested: number } | undefined

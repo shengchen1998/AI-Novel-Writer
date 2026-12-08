@@ -1057,7 +1057,8 @@ export function createMainGenerationOwner(deps: MainGenerationOwnerDependencies)
       if (!matches) throw new Error('CHARACTER_PROPOSAL_SOURCE_CHANGED')
     }, version)
   })
-  const imports = new ImportGeneration(deps.database, repository, deps.projectId)
+  const imports = new ImportGeneration(deps.database, repository, deps.projectId,
+    run => compareGenerationSourceBindings(run.binding, deps.rebuildBinding(run.binding, currentModelReceipt(run.binding))))
   const legacyRosters = new LegacyRosterGeneration(deps.database, repository, deps.projectId, characters)
   const graphs = new GraphGeneration(deps.database, repository, deps.projectId)
   const finalizations = new FinalizationGeneration(deps.database, repository, deps.projectId, characters, deps.transferOrigin)
@@ -1606,10 +1607,11 @@ export function createMainGenerationOwner(deps: MainGenerationOwnerDependencies)
         assertSourcesCurrent(handle); return
       }
       if (!slot || !isDeepStrictEqual(imports.context(run).slot, slot)) throw new Error('GENERATION_IMPORT_EFFECT_SLOT_CHANGED')
-      const current = deps.rebuildBinding(run.binding, currentModelReceipt(run.binding))
-      if (repository.importRetired(run.runId) || repository.budget(run.rootActionId).root.status === 'cancelled' || !compareGenerationSourceBindings(run.binding, current)
+      if (imports.find(slot)?.runId !== run.runId || repository.importRetired(run.runId) || repository.budget(run.rootActionId).root.status === 'cancelled'
         || !imports.hasAttempts(run) || imports.rejected(run))
-        throw new Error('GENERATION_IMPORT_EFFECT_SOURCE_CHANGED')
+        throw new Error('GENERATION_IMPORT_EFFECT_STALE')
+      if (!compareGenerationSourceBindings(run.binding, deps.rebuildBinding(run.binding, currentModelReceipt(run.binding))))
+        throw new Error(compareGenerationSourceBindings(run.binding, deps.rebuildBinding(run.binding, modelReceipt(run.binding))) ? 'GENERATION_IMPORT_EFFECT_MODEL_CHANGED' : 'GENERATION_IMPORT_EFFECT_SOURCE_CHANGED')
     },
     executeImportGeneration: async (request: import('../../src/shared/import-generation').ImportGenerationChannels['import-generation:execute']['args'][0]) => {
       const run = requireRun(request.handle)

@@ -274,7 +274,7 @@ describe('架构阶段', () => {
     await render()
     const outline = host!.querySelector('[data-section="synopsis"]')!
     expect(outline.querySelector('.arch-badge')?.textContent).toBe('不完整')
-    expect(outline.textContent).toContain('大纲末尾还留着分批生成的说明，但正文已和它对不上（可能手动改过）。')
+    expect(outline.textContent).toContain('大纲里的分批说明和正文对不上，续写用不了。')
     expect(host!.querySelector('.arch-progress')?.textContent).toBe(' · 3 / 4 已确认')
     expect(primary()).toBe('继续生成架构')
   })

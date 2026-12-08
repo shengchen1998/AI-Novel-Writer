@@ -126,6 +126,29 @@ describe('provider catalog', () => {
     expect(resolveModelProfileBudgetCapabilities(legacy)).toEqual({ contextWindowTokens: 1_000_000, maxOutputTokens: 384_000 })
   })
 
+  it('gives a Responses profile on the official OpenAI endpoint the same documented limits for every URL form it can be saved with', () => {
+    const openai = { provider: 'openai', protocol: 'openai', baseUrl: 'https://api.openai.com/v1', modelName: 'gpt-4.1' }
+    const limits = resolveModelProfileBudgetCapabilities(openai)
+    expect(limits).toBeDefined()
+    for (const baseUrl of ['https://api.openai.com', 'https://api.openai.com/v1', 'https://api.openai.com/v1/responses', 'https://api.openai.com/v1/responses/']) {
+      expect(resolveModelProfileBudgetCapabilities({ ...openai, protocol: 'openai-responses', baseUrl })).toEqual(limits)
+    }
+  })
+
+  it('does not lend chat-only catalog facts to a Responses profile on another provider', () => {
+    const grok = { provider: 'xai', protocol: 'openai', baseUrl: 'https://api.x.ai/v1', modelName: 'grok-4.5' }
+    expect(resolveModelProfileCapabilities(grok)?.structuredOutput).toBeDefined()
+    expect(resolveModelProfileReasoningMapping(grok)?.adapter).toBe('openai-reasoning-effort')
+    expect(resolveModelProfileCapabilities({ ...grok, protocol: 'openai-responses' })).toBeUndefined()
+    expect(resolveModelProfileReasoningMapping({ ...grok, protocol: 'openai-responses' })).toBeUndefined()
+
+    const deepseek = { provider: 'deepseek', protocol: 'openai', baseUrl: 'https://api.deepseek.com', modelName: 'deepseek-v4-flash' }
+    expect(resolveModelProfileCapabilities(deepseek)?.structuredOutput).toBe(true)
+    expect(resolveModelProfileCapabilities({ ...deepseek, protocol: 'openai-responses' })).toBeUndefined()
+    expect(resolveModelProfileBudgetCapabilities({ ...deepseek, protocol: 'openai-responses' })).toBeUndefined()
+    expect(resolveModelProfileReasoningMapping({ ...deepseek, protocol: 'openai-responses' })).toBeUndefined()
+  })
+
   it('does not grant DeepSeek facts to other endpoints, protocols or models', () => {
     const profile = { provider: 'deepseek', protocol: 'openai', baseUrl: 'https://api.deepseek.com/v1', modelName: 'deepseek-v4-flash' }
     for (const overrides of [

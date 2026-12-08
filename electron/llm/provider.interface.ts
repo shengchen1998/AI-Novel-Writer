@@ -6,6 +6,7 @@ import type {
 } from '../../src/shared/ipc-channels'
 import type { ProviderReasoningDirective } from '../../src/shared/reasoning-types'
 import type { GenerationTransportDiagnostics } from '../../src/shared/generation-contract'
+import type { ModelProtocol } from '../../src/shared/model-protocols'
 
 export type LLMResponse = SharedLLMResponse
 
@@ -36,7 +37,7 @@ export interface ProviderUsageEvidence {
   reasoningTokens: number | null
   accounting: 'included-in-completion' | 'separately-billed' | 'unknown'
   totalIncludesReasoning: boolean
-  protocol: 'openai' | 'gemini' | 'anthropic'
+  protocol: ModelProtocol
 }
 
 export interface ILLMProvider {

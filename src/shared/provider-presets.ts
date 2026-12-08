@@ -1,5 +1,6 @@
 import type { VerifiedReasoningMapping } from './reasoning-types'
 import { isReasoningMapping, reasoningAdapterFitsProtocol } from './reasoning-types'
+import { responsesApiRoot } from './model-protocols'
 
 export interface ModelPreset {
   name: string
@@ -537,11 +538,27 @@ function catalogModel(preset: ProviderPreset, modelName: string): ModelPreset | 
     ?? preset.retiredModels?.find(candidate => candidate.name === modelName)
 }
 
-function matchesBudgetCapabilityEndpoint(preset: ProviderPreset, baseUrl: unknown): boolean {
-  const endpoint = normalizedOfficialBaseUrl(baseUrl)
-  if (!endpoint) return false
+function presetServesProtocol(preset: ProviderPreset, protocol: unknown): boolean {
+  return protocol === preset.protocol || (protocol === 'openai-responses' && preset.provider === 'openai')
+}
+
+function lookupEndpoint(protocol: unknown, baseUrl: unknown): string | null {
+  if (protocol !== 'openai-responses' || typeof baseUrl !== 'string') return normalizedOfficialBaseUrl(baseUrl)
+  try {
+    return normalizedOfficialBaseUrl(responsesApiRoot(baseUrl).toString())
+  } catch {
+    return null
+  }
+}
+
+function presetMatchesEndpoint(profile: ModelCapabilityProfile, presetBaseUrl: string): boolean {
+  const endpoint = lookupEndpoint(profile.protocol, profile.baseUrl)
+  return endpoint !== null && endpoint === lookupEndpoint(profile.protocol, presetBaseUrl)
+}
+
+function matchesBudgetCapabilityEndpoint(preset: ProviderPreset, profile: ModelCapabilityProfile): boolean {
   return [preset.baseUrl, ...(preset.budgetCapabilityBaseUrls ?? [])]
-    .some(candidate => endpoint === normalizedOfficialBaseUrl(candidate))
+    .some(candidate => presetMatchesEndpoint(profile, candidate))
 }
 
 export function resolveModelProfileBudgetCapabilities(
@@ -554,7 +571,7 @@ export function resolveModelProfileBudgetCapabilities(
 
   const protocol = profile.protocol
   const modelName = profile.modelName.trim()
-  const preset = BUILTIN_PRESETS.find(candidate => candidate.protocol === protocol && matchesBudgetCapabilityEndpoint(candidate, profile.baseUrl))
+  const preset = BUILTIN_PRESETS.find(candidate => presetServesProtocol(candidate, protocol) && matchesBudgetCapabilityEndpoint(candidate, profile))
   if (
     !preset
   ) return undefined
@@ -583,15 +600,9 @@ export function resolveModelProfileCapabilities(
 
   const protocol = profile.protocol
   const modelName = profile.modelName.trim()
-  const preset = BUILTIN_PRESETS.find(candidate => candidate.protocol === protocol
-    && normalizedOfficialBaseUrl(profile.baseUrl) === normalizedOfficialBaseUrl(candidate.baseUrl))
-  if (
-    !preset
-    || preset.protocol !== protocol
-    || normalizedOfficialBaseUrl(profile.baseUrl) !== normalizedOfficialBaseUrl(preset.baseUrl)
-  ) {
-    return undefined
-  }
+  const preset = BUILTIN_PRESETS.find(candidate => presetServesProtocol(candidate, protocol)
+    && presetMatchesEndpoint(profile, candidate.baseUrl))
+  if (!preset) return undefined
 
   const model = catalogModel(preset, modelName)
   return validatedCapabilities(model?.capabilities)
@@ -600,8 +611,8 @@ export function resolveModelProfileCapabilities(
 export function resolveModelProfileStructuredOutput(profile: ModelCapabilityProfile): boolean | undefined {
   if (typeof profile.protocol !== 'string' || typeof profile.modelName !== 'string') return undefined
   const modelName = profile.modelName.trim()
-  const preset = BUILTIN_PRESETS.find(candidate => candidate.protocol === profile.protocol
-    && normalizedOfficialBaseUrl(profile.baseUrl) === normalizedOfficialBaseUrl(candidate.baseUrl))
+  const preset = BUILTIN_PRESETS.find(candidate => presetServesProtocol(candidate, profile.protocol)
+    && presetMatchesEndpoint(profile, candidate.baseUrl))
   return preset ? catalogModel(preset, modelName)?.structuredOutput : undefined
 }
 
@@ -621,13 +632,13 @@ export function resolveModelProfileReasoningMapping(
 
   const protocol = profile.protocol
   const modelName = profile.modelName.trim()
-  const preset = BUILTIN_PRESETS.find(candidate => candidate.protocol === protocol
-    && normalizedOfficialBaseUrl(profile.baseUrl) === normalizedOfficialBaseUrl(candidate.baseUrl))
+  const preset = BUILTIN_PRESETS.find(candidate => presetServesProtocol(candidate, protocol)
+    && presetMatchesEndpoint(profile, candidate.baseUrl))
   if (!preset) return undefined
 
   const mapping = catalogModel(preset, modelName)
     ?.reasoningMapping
-  if (!mapping) return undefined
+  if (!mapping || !reasoningAdapterFitsProtocol(protocol, mapping.adapter)) return undefined
   return {
     adapter: mapping.adapter,
     supportedEfforts: [...mapping.supportedEfforts],

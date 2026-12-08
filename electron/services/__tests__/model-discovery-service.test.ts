@@ -135,6 +135,12 @@ describe('ModelDiscoveryService', () => {
       }
     })
 
+    it('Responses 协议的本机档案存成 /v1/responses 时，照样从同一台本机取运行窗口', async () => {
+      const fetchImpl = routed({ '/api/ps': { models: [{ name: 'qwen2.5:latest', model: 'qwen2.5:latest', context_length: 8_192 }] } })
+      await expect(service(fetchImpl).discoverLocalContextWindow(ollama({ protocol: 'openai-responses', baseUrl: 'http://localhost:11434/v1/responses' }))).resolves.toBe(8_192)
+      expect(fetchImpl.mock.calls[0][0]).toBe('http://localhost:11434/api/ps')
+    })
+
     it('云端服务商和非 OpenAI 协议的档案不发请求', async () => {
       const fetchImpl = routed({})
       await expect(service(fetchImpl).discoverLocalContextWindow(profile({ baseUrl: 'https://example.test/v1' }))).resolves.toBeNull()
@@ -157,7 +163,7 @@ describe('ModelDiscoveryService', () => {
     expect(result.models[1]).not.toHaveProperty('capabilities')
     const selected = applyModelProfileSelection(profile({ baseUrl: 'https://example.test/v1', maxTokens: 16000 }),
       { modelName: result.models[0].value }, result.models[0].capabilities)
-    const post = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ choices: [] }) })
+    const post = vi.fn().mockResolvedValue({ ok: true, text: async () => JSON.stringify({ choices: [] }) })
     vi.stubGlobal('fetch', post)
     await new OpenAIProvider().generate(selected, [], resolveGenerationParameters(selected, {}))
     const body = JSON.parse(post.mock.calls[0][1].body)
@@ -199,6 +205,27 @@ describe('ModelDiscoveryService', () => {
     })
     expect(JSON.stringify(result)).not.toContain(credential)
     expect(JSON.stringify([log.mock.calls, warn.mock.calls, error.mock.calls])).not.toContain(credential)
+  })
+
+  it.each([
+    ['', '/v1/models'],
+    ['/v1', '/v1/models'],
+    ['/v1/responses', '/v1/models'],
+    ['/relay/v1/responses/', '/relay/v1/models'],
+    ['/responses', '/models'],
+  ])('lists Responses-protocol models at the same /models endpoint (base path "%s")', async (path, expectedPath) => {
+    const credential = crypto.randomUUID()
+    const requests: Array<{ url: string; authorization: string }> = []
+    const baseUrl = await listen(createServer((request, response) => {
+      requests.push({ url: request.url ?? '', authorization: String(request.headers.authorization ?? '') })
+      response.writeHead(200, { 'content-type': 'application/json' })
+      response.end(JSON.stringify({ data: [{ id: 'gpt-5.5' }] }))
+    }))
+
+    const result = await new ModelDiscoveryService().discoverModels(profile({ protocol: 'openai-responses', apiKey: credential, baseUrl: `${baseUrl}${path}` }))
+
+    expect(requests).toEqual([{ url: expectedPath, authorization: `Bearer ${credential}` }])
+    expect(result).toEqual({ success: true, models: [{ id: 'gpt-5.5', name: 'gpt-5.5', value: 'gpt-5.5' }] })
   })
 
   it('uses the current Gemini form and keeps its credential in the request header', async () => {

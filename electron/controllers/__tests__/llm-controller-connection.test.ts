@@ -303,6 +303,25 @@ describe('retrieval model connection test', () => {
     }
   })
 
+  it.each([
+    ['https://embedding.example/v1', 'https://embedding.example/v1/embeddings'],
+    ['https://embedding.example/v1/responses', 'https://embedding.example/v1/embeddings'],
+    ['https://embedding.example', 'https://embedding.example/v1/embeddings'],
+    ['https://embedding.example/openai/v1/responses', 'https://embedding.example/openai/v1/embeddings'],
+    ['https://embedding.example/responses', 'https://embedding.example/embeddings'],
+  ])('probes a Responses-protocol retrieval model saved as %s at %s', async (baseUrl, expected) => {
+    mocks.locale = 'en-US'
+    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: [{ index: 0, embedding: [0.1, 0.2] }] }), { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+    try {
+      const result = await connectionHandler()({}, { ...retrievalModel, protocol: 'openai-responses', baseUrl }) as { success: boolean }
+      expect(result.success).toBe(true)
+      expect(String(fetch.mock.calls[0]?.[0])).toBe(expected)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('explains a registered code in Japanese when the interface language is Japanese', async () => {
     mocks.locale = 'ja-JP'
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: [] }), { status: 200 })))
