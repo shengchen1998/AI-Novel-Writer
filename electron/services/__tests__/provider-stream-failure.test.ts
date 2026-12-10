@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { AnthropicProvider } from '../../llm/anthropic-provider'
 import { GeminiProvider } from '../../llm/gemini-provider'
 import { OpenAIProvider } from '../../llm/openai-provider'
 import { OpenAIResponsesProvider } from '../../llm/openai-responses-provider'
@@ -13,6 +14,7 @@ const openAIModel: ModelProfile = {
 }
 const geminiModel: ModelProfile = { ...openAIModel, id: 'gemini-test', provider: 'gemini', protocol: 'gemini', baseUrl: 'https://gemini.example.com' }
 const responsesModel: ModelProfile = { ...openAIModel, id: 'responses-test', protocol: 'openai-responses' }
+const anthropicModel: ModelProfile = { ...openAIModel, id: 'anthropic-test', provider: 'custom', protocol: 'anthropic', baseUrl: 'https://anthropic.example.com/v1' }
 
 function streamBody(...chunks: string[]) {
   const encoder = new TextEncoder()
@@ -85,6 +87,20 @@ describe('main generation provider failure classification', () => {
   it.each(providers)('keeps a %s request that could not be built as a provider failure', async (_name, provider, model) => {
     const invalidHeader = new TypeError('Cannot convert argument to a ByteString because the character at index 7 has a value of 20013 which is greater than 255.')
     await expect(classifyFetch(provider, model, vi.fn().mockRejectedValue(invalidHeader))).resolves.toBe('GENERATION_PROVIDER_FAILED')
+  })
+
+  const everyProvider = [...providers, ['Anthropic', new AnthropicProvider(), anthropicModel]] as const
+  const rejectedKey = (status: number) => new Response(JSON.stringify({ code: 20015, message: 'Invalid token' }), { status, headers: { 'content-type': 'application/json' } })
+
+  it.each(everyProvider.flatMap(([name, provider, model]) => [401, 403].map(status => [name, status, provider, model] as const)))(
+    'treats a %s HTTP %i as a rejected API key', async (_name, status, provider, model) => {
+      await expect(classify(provider, model, rejectedKey(status))).resolves.toBe('GENERATION_PROVIDER_AUTH_FAILED')
+    })
+
+  it.each(everyProvider)('keeps other %s HTTP errors as provider failures', async (_name, provider, model) => {
+    await expect(classify(provider, model, rejectedKey(400))).resolves.toBe('GENERATION_PROVIDER_FAILED')
+    await expect(classify(provider, model, rejectedKey(429))).resolves.toBe('GENERATION_PROVIDER_FAILED')
+    await expect(classify(provider, model, rejectedKey(500))).resolves.toBe('GENERATION_PROVIDER_FAILED')
   })
 
   it('keeps raw transport errors from the network stack as network failures', () => {

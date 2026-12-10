@@ -1104,6 +1104,8 @@ describe('GenerateDirectoryCommand', () => {
   it.each([
     ['zh-CN', 'GENERATION_CONTEXT_LENGTH_EXCEEDED', '已保存第 1–2 章完整蓝图。第 3–5 章的请求超出了模型能接受的长度，这几章没有生成。请换用上下文更长的模型、调低最大输出 Tokens 或精简要求，再生成这几章。'],
     ['en-US', 'GENERATION_CONTEXT_LENGTH_EXCEEDED', 'Saved complete blueprints for chapters 1–2. The request for chapters 3–5 was longer than the model accepts, so those chapters were not generated. Switch to a model with a longer context, lower Max output tokens, or shorten the request, then generate them again.'],
+    ['zh-CN', 'GENERATION_PROVIDER_AUTH_FAILED', '已保存第 1–2 章完整蓝图。第 3–5 章没有生成：模型服务拒绝了 API Key，可能填错、过期、没有权限或账户余额不足。请到「设置」的「AI 模型」里检查 API Key，再生成这几章。'],
+    ['en-US', 'GENERATION_PROVIDER_AUTH_FAILED', 'Saved complete blueprints for chapters 1–2. Chapters 3–5 were not generated because the model service rejected the API key. The key may be wrong, expired, or lack permission, or the account balance may be too low. Check the API key in Settings > AI models, then generate them again.'],
     ['zh-CN', 'PROVIDER_REQUEST_FAILED', '已保存第 1–2 章完整蓝图；第 3–5 章未完成。原运行的候选与失败原因已保留。'],
     ['en-US', 'PROVIDER_REQUEST_FAILED', 'Saved complete blueprints for chapters 1–2; chapters 3–5 remain incomplete. The original run retains its candidates and failure reason.'],
   ] as const)('蓝图部分保存后的失败说明保住了什么和缺哪几章（%s，%s）', async (uiLocale, cause, expected) => {
@@ -1113,7 +1115,7 @@ describe('GenerateDirectoryCommand', () => {
       attempt += 1
       if (attempt === 1) return directoryOutcome('{"blueprints":[', attempt, 'length')
       if (attempt === 2) return directoryOutcome(blueprintJson([1, 2]), attempt, 'stop')
-      if (cause === 'GENERATION_CONTEXT_LENGTH_EXCEEDED') throw new TerminalProviderFailureError(cause, directoryOutcome('', attempt, 'error', task.purpose).receipt)
+      if (cause === 'GENERATION_CONTEXT_LENGTH_EXCEEDED' || cause === 'GENERATION_PROVIDER_AUTH_FAILED') throw new TerminalProviderFailureError(cause, directoryOutcome('', attempt, 'error', task.purpose).receipt)
       throw new GenerationAttemptError(cause, '模型请求失败。', directoryOutcome('', attempt, 'error').receipt)
     })
     const command = new GenerateDirectoryCommand({ mode: 'full', count: 5 }, projectSnapshot,

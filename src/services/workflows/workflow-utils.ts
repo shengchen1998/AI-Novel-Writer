@@ -53,14 +53,15 @@ export async function withRetry(
       const cancelled = isCancelled?.() === true
       if (cancelled && isWorkflowCancellation(err)) throw new WorkflowCancelledError(text('工作流已取消', 'Workflow was cancelled.'))
       const errMsg = err instanceof Error ? err.message : String(err)
-      if (attempt < maxRetries && !cancelled) {
+      const code = finalizationStepErrorCode(errMsg) ?? errorCodeOf(err)
+      if (attempt < maxRetries && !cancelled && code !== 'GENERATION_PROVIDER_AUTH_FAILED') {
         const reason = finalizationStepErrorCode(errMsg) ? '' : displayedErrorMessage(interfaceLocale, err)
         callbacks.log(text(
           `  ${label} 第${attempt + 1}次失败，正在重试...${reason && `（${reason}）`}`,
           `  ${label} failed on attempt ${attempt + 1}; retrying...${reason && ` (${reason})`}`,
         ))
       } else {
-        return { ok: false, error: finalizationStepErrorCode(errMsg) ?? errorCodeOf(err) ?? POST_PROCESS_STEP_FAILED, failure: reasonOf(err), attempts: attempt + 1 }
+        return { ok: false, error: code ?? POST_PROCESS_STEP_FAILED, failure: reasonOf(err), attempts: attempt + 1 }
       }
     }
   }

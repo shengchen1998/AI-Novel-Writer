@@ -210,6 +210,7 @@ export const enUS = {
   'error.generationPlotOutlineAuthorSaved': 'You saved this plot outline by hand, so the earlier generation cannot continue it. Generate a new outline if you need one.',
   'error.generationCancelled': 'Generation was cancelled.',
   'error.generationProviderFailed': 'The model service did not return a complete result. Check your network and model settings, then try again.',
+  'error.generationProviderAuthFailed': 'The model service rejected the API key. The key may be wrong, expired, or lack permission, or the account balance may be too low. Check the API key in Settings > AI models, then try again.',
   'error.generationNetworkFailed': 'Could not reach the model service, or the reply broke off midway. Check your network or proxy, then try again.',
   'error.generationUnreachable': 'Could not reach the model service. Check your network or the Network proxy settings, then try again.',
   'error.generationConnectionInterrupted': 'The connection to the model service broke off midway. Check your network or the Network proxy settings, then try again.',

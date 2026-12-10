@@ -20,6 +20,8 @@
 
 Pagekin is maintained by EthanYoQ and is open source under GPL-3.0. The [official website](https://www.orz.md/en/ai-novel-writer/) provides the product overview, setup guide, and official download links.
 
+On Windows or macOS, [try importing a two-chapter manuscript](https://www.orz.md/en/ai-novel-writer/#manuscript-import), then [compare two lines of narration with a local Ollama model’s rewrite](https://www.orz.md/en/ai-novel-writer/#ollama-proof).
+
 <p align="center">
   <a href="https://github.com/EthanYoQ/Pagekin/releases/latest"><img src="https://img.shields.io/badge/Download-Windows%20%7C%20macOS-2b4c8c?style=for-the-badge" alt="Download for Windows and macOS" /></a><br />
   <a href="https://www.orz.md/en/ai-novel-writer/#demo">English first-use guide with real screenshots</a><br />
@@ -351,7 +353,7 @@ Official installers are built in GitHub Actions. The Windows x64, macOS Apple Si
 
 ## Contributing
 
-Report bugs and request features in [GitHub Issues](https://github.com/EthanYoQ/Pagekin/issues), and ask usage questions in [Discussions](https://github.com/EthanYoQ/Pagekin/discussions). Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. This is a public repository, so remove API keys, full novel text, and local paths from anything you submit.
+Report bugs and request features in [GitHub Issues](https://github.com/EthanYoQ/Pagekin/issues), and ask usage questions in [Discussions](https://github.com/EthanYoQ/Pagekin/discussions). Read [the English contribution guide](CONTRIBUTING_en.md) before opening a pull request. This is a public repository, so remove API keys, full novel text, and local paths from anything you submit.
 
 ## DeepSeek Harness plugin (frozen)
 

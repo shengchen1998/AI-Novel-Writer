@@ -212,6 +212,7 @@ export const jaJP = {
   'error.generationPlotOutlineAuthorSaved': 'このプロットのアウトラインは手動で保存されたため、以前の生成では続きを作れません。必要であれば、新しいアウトラインを生成してください。',
   'error.generationCancelled': '生成はキャンセルされました。',
   'error.generationProviderFailed': 'モデルサービスが完全な結果を返しませんでした。ネットワークとモデルの設定を確認してから、もう一度お試しください。',
+  'error.generationProviderAuthFailed': 'モデルサービスが API Key を拒否しました。誤り、期限切れ、権限不足、またはアカウント残高不足の可能性があります。「設定」の「AIモデル」で API Key を確認してから、もう一度お試しください。',
   'error.generationNetworkFailed': 'モデルサービスに接続できなかったか、応答が途中で途切れました。ネットワークまたはプロキシを確認してから、もう一度お試しください。',
   'error.generationUnreachable': 'モデルサービスに接続できませんでした。ネットワークまたは「ネットワークプロキシ」の設定を確認してから、もう一度お試しください。',
   'error.generationConnectionInterrupted': 'モデルサービスとの接続が途中で切れました。ネットワークまたは「ネットワークプロキシ」の設定を確認してから、もう一度お試しください。',

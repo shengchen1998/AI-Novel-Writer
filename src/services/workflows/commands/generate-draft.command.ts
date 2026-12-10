@@ -44,6 +44,7 @@ import {
   type GenerationRuntime,
 } from '../../generation/generation-runtime'
 import {
+  isTerminalProviderFailure,
   throwIfTerminalProviderFailure,
   type GenerationAttemptReceipt,
   type GenerationOutcome,
@@ -975,7 +976,7 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
           const retryFailedBatch = !!failedBatchView && failedBatchView.status === 'running' && !failedBatchView.nonReplayable
             && failedBatchView.handle.runId === this.resumeHandle?.runId && (failedBatchView.ledger?.physicalRequests ?? 0) > 0
             && !failedBatchView.ledger?.blockedCode && lastAttempt?.finishReason === null
-            && (lastAttempt.failureCode === 'GENERATION_PROVIDER_FAILED' || lastAttempt.failureCode === 'NETWORK_ERROR')
+            && (lastAttempt.failureCode === 'GENERATION_PROVIDER_FAILED' || lastAttempt.failureCode === 'GENERATION_PROVIDER_AUTH_FAILED' || lastAttempt.failureCode === 'NETWORK_ERROR')
             && ![...failedBatchView.artifacts, ...(failedBatchView.candidates ?? [])].some(artifact => !reconciliationArtifactIds.has(artifact.artifactId) && artifact.text.trim())
             && !failedBatchView.unsavedTails?.some(tail => tail.text.trim())
           if (recovery && (recovery.operation !== 'chapter-draft'
@@ -1723,7 +1724,7 @@ ${params.candidate.text}`,
     } catch (error) {
       if (params.context.cancelled || params.signal.aborted) throw error
       const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
-      if (code !== 'GENERATION_PROVIDER_FAILED' && code !== 'NETWORK_ERROR' && code !== 'GENERATION_CONTEXT_LENGTH_EXCEEDED') throw error
+      if (code !== 'GENERATION_PROVIDER_FAILED' && code !== 'NETWORK_ERROR' && !isTerminalProviderFailure(code)) throw error
       const detail = shownReason(params.context, error)
       params.callbacks.log(uiText(
         `  压缩修订未完成，保留原稿：${detail}`,

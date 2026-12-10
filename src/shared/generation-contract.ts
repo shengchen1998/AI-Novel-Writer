@@ -98,8 +98,13 @@ export async function assertVisibleSnapshot(previous: VisibleArtifact, next: Vis
     || JSON.stringify(previous.fingerprint) !== JSON.stringify(next.fingerprint)) throw new Error('ARTIFACT_SNAPSHOT_CONFLICT')
 }
 
-export const TERMINAL_PROVIDER_FAILURE_CODES = ['GENERATION_CONTEXT_LENGTH_EXCEEDED'] as const
+export const TERMINAL_PROVIDER_FAILURE_CODES = ['GENERATION_CONTEXT_LENGTH_EXCEEDED', 'GENERATION_PROVIDER_AUTH_FAILED'] as const
+export type TerminalProviderFailureCode = typeof TERMINAL_PROVIDER_FAILURE_CODES[number]
 
-export function isTerminalProviderFailure(code: unknown): code is typeof TERMINAL_PROVIDER_FAILURE_CODES[number] {
+export const GENERATION_FAILURE_CODES = ['GENERATION_PROVIDER_FAILED', 'NETWORK_ERROR', ...TERMINAL_PROVIDER_FAILURE_CODES,
+  'ROOT_BUDGET_EXHAUSTED', 'GENERATION_STORAGE_FAILED'] as const
+export type GenerationFailureCode = typeof GENERATION_FAILURE_CODES[number]
+
+export function isTerminalProviderFailure(code: unknown): code is TerminalProviderFailureCode {
   return (TERMINAL_PROVIDER_FAILURE_CODES as readonly unknown[]).includes(code)
 }

@@ -1,6 +1,6 @@
 import { failureText, knownAppErrorMessage } from '../../i18n/app-errors'
 import { failureOf } from '../../shared/failure'
-import { classifyGenerationFailure, reviewTransportNote } from '../../services/generation/prompt-budget-failure'
+import { classifyGenerationFailure, isTerminalProviderCategory, reviewTransportNote } from '../../services/generation/prompt-budget-failure'
 import { copyLocale } from '../../i18n/core'
 import type { ErrorDisplayLocale, Locale } from '../../i18n/types'
 import type { PromptBudgetReport } from '../../services/generation/generation-harness'
@@ -139,7 +139,7 @@ export function presentWorkflowFailure(
 
   if (activity?.operation === 'review-chapter') {
     const diagnostic = activity.diagnostics
-    const transport = !authored && classifyGenerationFailure(reasonCode ?? error, null) !== 'provider-context' ? reviewTransportNote(diagnostic) : undefined
+    const transport = !authored && !isTerminalProviderCategory(classifyGenerationFailure(reasonCode ?? error, null)) ? reviewTransportNote(diagnostic) : undefined
     const reason = authored ?? (transport && failureText(locale, { note: transport }))
       ?? reasonText(locale, error) ?? (locale === 'zh-CN' ? '审稿未完成，原因未知。' : 'The review did not finish; the cause is unknown.')
     return {

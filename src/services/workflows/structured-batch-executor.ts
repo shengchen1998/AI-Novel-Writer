@@ -7,6 +7,7 @@ import {
   type GenerationSession,
   type GenerationTask,
 } from '../generation/generation-harness'
+import type { TerminalProviderFailureCode } from '../../shared/generation-contract'
 import { structuredContractDiagnostic } from '../../shared/structured-contract-diagnostic'
 import type { WritingLanguage } from '../../shared/writing-language'
 import { errorCodeOf, isRegisteredErrorCode } from '../../i18n/app-errors'
@@ -45,6 +46,11 @@ export type StructuredGenerationFailureReason =
   | 'deadline'
   | 'context_length'
   | 'unknown'
+
+const TERMINAL_FAILURE_REASONS: Readonly<Record<TerminalProviderFailureCode, StructuredGenerationFailureReason>> = {
+  GENERATION_CONTEXT_LENGTH_EXCEEDED: 'context_length',
+  GENERATION_PROVIDER_AUTH_FAILED: 'authentication',
+}
 
 export interface StructuredBatchLimits {
   maxBatchItems: number
@@ -554,7 +560,7 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
           failure = error.failure
         } else if (error instanceof TerminalProviderFailureError) {
           recordAttempt(error.receipt)
-          failure = { code: 'generation_failed', reason: 'context_length', failure: { code: error.code }, terminal: error }
+          failure = { code: 'generation_failed', reason: TERMINAL_FAILURE_REASONS[error.code], failure: { code: error.code }, terminal: error }
         } else if (error instanceof GenerationAttemptError) {
           recordAttempt(error.receipt)
           if (error.code === 'CANCELLED') {

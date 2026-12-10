@@ -30,7 +30,7 @@ import { toast } from '../../ui/Toast'
 import { pluralEn } from '../../../shared/plural-en'
 import { authorError, errorCodeOf, failureText, knownAppErrorMessage, resultFailure } from '../../../i18n/app-errors'
 import { AuthorError, note } from '../../../shared/failure'
-import { providerContextFailureText } from '../../../services/generation/prompt-budget-failure'
+import { terminalProviderFailureText } from '../../../services/generation/prompt-budget-failure'
 import { titledPlotWriteFailureText } from './plot-write-failure'
 
 const EMPTY_PLAN: NarrativeThreadPlanInput = {
@@ -108,7 +108,7 @@ export function plotTreeErrorMessage(
       '今回の生成は保存されませんでした。生成記録を復元して、結果と取り消しの状態を確認してください。',
     )
   }
-  const providerRejection = providerContextFailureText(error, currentInterfaceLocale())
+  const providerRejection = terminalProviderFailureText(error, currentInterfaceLocale())
   if (providerRejection) return providerRejection
   if (message === 'GRAPH_GENERATION_NOT_CONFIRMABLE') {
     return text(
@@ -280,7 +280,7 @@ export function usePlotThreads(projectKey: string, {
       if (graphClient.current === client) showGraphRecovery(value)
       assertGraphResult(value)
     } catch (error) {
-      if (graphClient.current === client) setGraphError(providerContextFailureText(error, currentInterfaceLocale()) ?? text('原运行未完成，结果已保留。', 'The original run did not complete; its output is preserved.', '元の実行は未完了ですが、結果は残っています。'))
+      if (graphClient.current === client) setGraphError(terminalProviderFailureText(error, currentInterfaceLocale()) ?? text('原运行未完成，结果已保留。', 'The original run did not complete; its output is preserved.', '元の実行は未完了ですが、結果は残っています。'))
     } finally {
       if (graphClient.current === client) setGenerationBusy(false)
     }
@@ -511,7 +511,7 @@ export function usePlotThreads(projectKey: string, {
       await startGraph({ kind: 'plan', chapterNumber: blueprint.chapterNumber }, frozenModelId)
     } catch (error) {
       if (isProjectSessionCurrent(session) && !controller.signal.aborted) {
-        setAiError(providerContextFailureText(error, currentInterfaceLocale()) ?? text('未生成有效的计划候选，请重试。', 'No valid plan candidates were generated. Try again.', '有効な計画の候補を生成できませんでした。再試行してください。'))
+        setAiError(terminalProviderFailureText(error, currentInterfaceLocale()) ?? text('未生成有效的计划候选，请重试。', 'No valid plan candidates were generated. Try again.', '有効な計画の候補を生成できませんでした。再試行してください。'))
       }
     } finally {
       if (candidateAbortRef.current === controller) candidateAbortRef.current = null
@@ -536,7 +536,7 @@ export function usePlotThreads(projectKey: string, {
       await startGraph({ kind: 'event', planId: planSnapshot.id, draftId: draftSnapshot.id }, frozenModelId)
     } catch (error) {
       if (isProjectSessionCurrent(session) && !controller.signal.aborted) {
-        setAiError(providerContextFailureText(error, currentInterfaceLocale()) ?? text(
+        setAiError(terminalProviderFailureText(error, currentInterfaceLocale()) ?? text(
           '未生成带有效定稿证据的事件候选，请重试。',
           'No event candidate with valid finalized evidence was generated. Try again.',
           '定稿から有効な根拠を示せる出来事の候補を生成できませんでした。再試行してください。',

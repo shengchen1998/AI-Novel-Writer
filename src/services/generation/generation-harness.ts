@@ -4,7 +4,7 @@ import type {
   TokenUsage,
 } from '../../shared/ipc-channels'
 import type { GenerationReasoningStage } from '../../shared/reasoning-types'
-import { isTerminalProviderFailure } from '../../shared/generation-contract'
+import { isTerminalProviderFailure, type GenerationFailureCode, type TerminalProviderFailureCode } from '../../shared/generation-contract'
 
 export type GenerationOutput = 'visible-text' | 'structured-data'
 
@@ -103,7 +103,7 @@ export interface GenerationAttemptReceipt {
     deadlineAt: number
   }
   finishReason: LLMFinishReason
-  failureCode?: 'GENERATION_PROVIDER_FAILED' | 'NETWORK_ERROR' | 'ROOT_BUDGET_EXHAUSTED' | 'GENERATION_STORAGE_FAILED' | 'GENERATION_CONTEXT_LENGTH_EXCEEDED'
+  failureCode?: GenerationFailureCode
   retryWithLearnedWindow?: true
   usage?: TokenUsage
   promptBudget?: PromptBudgetReport
@@ -112,7 +112,7 @@ export interface GenerationAttemptReceipt {
 export { isTerminalProviderFailure }
 
 export class TerminalProviderFailureError extends Error {
-  constructor(readonly code: 'GENERATION_CONTEXT_LENGTH_EXCEEDED', readonly receipt: GenerationAttemptReceipt) {
+  constructor(readonly code: TerminalProviderFailureCode, readonly receipt: GenerationAttemptReceipt) {
     super(code)
     this.name = 'TerminalProviderFailureError'
   }

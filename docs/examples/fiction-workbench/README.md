@@ -12,3 +12,5 @@ Ten standalone author exercises. Download an English or Chinese HTML file and op
 - [Compare two scene drafts paragraph by paragraph](revision-comparison/) · 逐段对比修稿前后，找出被多改的正文
 - [Turn review notes into a selective revision brief](revision-brief/) · 把审稿意见整理成一次可执行的修稿单
 - [Verify chapter order in an exported reading copy](export-order/) · 检查导出阅读本有没有缺章、重章或乱序
+
+[Use your own writing tools](../author-field-kit/) for a Scrivener outline, Twine story, Obsidian evidence vault, print proof and other author exercises.

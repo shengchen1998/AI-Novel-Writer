@@ -20,6 +20,8 @@
 
 书童 Pagekin 由 EthanYoQ 维护，以 GPL-3.0 协议开源。产品介绍、使用指南和正式下载入口可见[中文官网](https://www.orz.md/ai-novel-writer/)或 [English product page](https://www.orz.md/en/ai-novel-writer/)。
 
+想先免费试用？安装后，[用《夜班簿》两章样稿预览分章](https://www.orz.md/ai-novel-writer/#manuscript-import)，无需配置 AI 模型。
+
 <p align="center">
   <a href="https://github.com/EthanYoQ/Pagekin/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows%20%7C%20macOS-2b4c8c?style=for-the-badge" alt="下载 Windows 与 macOS 安装包" /></a><br />
   <a href="https://www.orz.md/ai-novel-writer/watch/selection-tools/">观看 32 秒中文实录：选段续写与改成对话</a><br />

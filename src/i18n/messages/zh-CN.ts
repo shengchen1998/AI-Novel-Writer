@@ -212,6 +212,7 @@ export const zhCN = {
   'error.generationPlotOutlineAuthorSaved': '你已手动保存过这份情节大纲，之前的生成不能再接着写。需要时请重新生成大纲。',
   'error.generationCancelled': '生成已取消。',
   'error.generationProviderFailed': '模型服务没有返回完整结果。请检查网络和模型设置后重试。',
+  'error.generationProviderAuthFailed': '模型服务拒绝了 API Key，可能填错、过期、没有权限或账户余额不足。请到「设置」的「AI 模型」里检查 API Key 后重试。',
   'error.generationNetworkFailed': '没连上模型服务，或回复中途断了。请检查网络或代理后重试。',
   'error.generationUnreachable': '没连上模型服务。请检查网络或「网络代理」设置后重试。',
   'error.generationConnectionInterrupted': '与模型服务的连接中途断了。请检查网络或「网络代理」设置后重试。',

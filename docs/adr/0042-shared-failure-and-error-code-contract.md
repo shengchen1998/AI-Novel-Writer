@@ -114,7 +114,7 @@
 - 外部文件授权的路径、范围、窗口与签发参数校验（#474 B4）：external-file-grant-controller 按码换成按界面语言的说明， 归档、知识库、云备份与旧项目导入各自折叠成不含路径的码或说明，不原样交给界面。 新建、打开项目经 String(error) 原样转出：作者能遇到的 TARGET_CHANGED 已登记；其余只有窗口或调用参数不对才会出现。
 - 剧情页对读取、清除剧情树与线索的增删改按固定的按语言说明提示，不显示主进程原文（#474 B2）； AI 生成的线索与剧情树经生成确认保存，这些码在那里统一成 GENERATION_REQUEST_FAILED。
 - 模型执行租约失效或过期（#474 B6）：渲染端生成运行时把租约通道的失败统一成 LEASE_* 码， 主进程生成经生成 IPC 统一成 GENERATION_REQUEST_FAILED，这两个码只进日志。
-- 模型供应商的请求与响应流失败（#474 B6）：流式失败只进调用记录，主进程生成按码分成网络失败、 上下文超长（GENERATION_CONTEXT_LENGTH_EXCEEDED）或 GENERATION_PROVIDER_FAILED，渲染端生成运行时统一成租约请求失败； 非流式失败只有连接测试显示，由 llm-controller 带上 HTTP 状态与供应商返回按界面语言写成说明。
+- 模型供应商的请求与响应流失败（#474 B6）：流式失败只进调用记录，主进程生成按码分成网络失败、 上下文超长（GENERATION_CONTEXT_LENGTH_EXCEEDED）、服务商拒绝 API Key（HTTP 401、403，GENERATION_PROVIDER_AUTH_FAILED，#1197）或 GENERATION_PROVIDER_FAILED，渲染端生成运行时统一成租约请求失败； 非流式失败只有连接测试显示，由 llm-controller 带上 HTTP 状态与供应商返回按界面语言写成说明。
 - MCP 连接前的配置与传输检查（#474 B6）：connect 与 mcp:connect 通道把它们统一成 MCP_CONNECT_FAILED。
 - 选择导入文件时的数量、大小与章节上限，以及启动时的导入资源上限配置（#474 B1）：import-controller 的 importSelectionErrorMessage 按上限写成说明（读不出文件大小时说明为无法读取所选文件、请重新选择）； 资源上限只在注册导入通道时校验，失败只让启动失败。
 - 批注审阅面板就地接住并换成自己的说明，原码不进失败面板（#653）。

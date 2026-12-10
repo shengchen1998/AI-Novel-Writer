@@ -446,7 +446,11 @@ export class GenerateDirectoryCommand extends BaseWorkflowCommand<ChapterBluepri
             await retryDirectoryCharacterSync(receipt.characterSyncOperation.operationId, expectedProjectPath, context.projectSession, context.interfaceLocale)
           } catch { throw new DirectoryPostCommitSyncError(receipt) }
           const chapters = { start: startChapter, end: prefixEnd, from: prefixEnd + 1, to: endChapter }
-          const partial: Failure = { code: 'DIRECTORY_PARTIAL_COMMIT', note: batchResult.failure.terminal
+          const partial: Failure = { code: 'DIRECTORY_PARTIAL_COMMIT', note: batchResult.failure.reason === 'authentication'
+            ? note('已保存第 {start}–{end} 章完整蓝图。第 {from}–{to} 章没有生成：模型服务拒绝了 API Key，可能填错、过期、没有权限或账户余额不足。请到「设置」的「AI 模型」里检查 API Key，再生成这几章。',
+              'Saved complete blueprints for chapters {start}–{end}. Chapters {from}–{to} were not generated because the model service rejected the API key. The key may be wrong, expired, or lack permission, or the account balance may be too low. Check the API key in Settings > AI models, then generate them again.',
+              '第 {start}–{end} 章のブループリントは保存済みですが、モデルサービスが API Key を拒否したため、第 {from}–{to} 章は生成できませんでした。誤り、期限切れ、権限不足、またはアカウント残高不足の可能性があります。「設定」の「AIモデル」で API Key を確認してから、未生成の章をもう一度生成してください。', chapters)
+            : batchResult.failure.reason === 'context_length'
             ? note('已保存第 {start}–{end} 章完整蓝图。第 {from}–{to} 章的请求超出了模型能接受的长度，这几章没有生成。请换用上下文更长的模型、调低最大输出 Tokens 或精简要求，再生成这几章。',
               'Saved complete blueprints for chapters {start}–{end}. The request for chapters {from}–{to} was longer than the model accepts, so those chapters were not generated. Switch to a model with a longer context, lower Max output tokens, or shorten the request, then generate them again.',
               '第 {start}–{end} 章のブループリントは保存済みですが、第 {from}–{to} 章はリクエストがモデルの入力上限を超えたため生成できませんでした。入力上限の大きいモデルに替えるか、「最大出力 token 数」を減らすか、指示を短くして、未生成の章をもう一度生成してください。', chapters)

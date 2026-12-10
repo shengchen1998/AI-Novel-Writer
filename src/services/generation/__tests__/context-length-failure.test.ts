@@ -10,7 +10,7 @@ import { createWorkflowMainGenerationRuntime } from '../../workflows/workflow-ma
 import type { createMainGenerationTransport } from '../main-generation-transport'
 import { runFinalizationGeneration } from '../../finalization-generation'
 import { describeFinalizationStepError, planFinalizationRetry } from '../../../shared/finalization-step-error'
-import { classifyGenerationFailure, formatGenerationBudgetDiagnostic, providerContextFailureText } from '../prompt-budget-failure'
+import { classifyGenerationFailure, formatGenerationBudgetDiagnostic, terminalProviderFailureText } from '../prompt-budget-failure'
 import { useLocaleStore } from '../../../stores/locale-store'
 import { presentWorkflowFailure } from '../../../components/panels/ai-output-failure-presentation'
 import { shown } from '../../../i18n/__tests__/shown-locale'
@@ -171,9 +171,9 @@ describe('讨论区 #77：服务商上下文超长', () => {
   })
 
   it('服务商拒收超长请求时的说明按传入的界面语言写', () => {
-    expect(providerContextFailureText(new Error(CODE), shown('ja-JP'))).toContain('コンテキストの長いモデル')
-    expect(providerContextFailureText(new Error(CODE), shown('zh-CN'))).toContain('换用上下文更长的模型')
-    expect(providerContextFailureText(new Error('HTTP 500'), shown('ja-JP'))).toBeUndefined()
+    expect(terminalProviderFailureText(new Error(CODE), shown('ja-JP'))).toContain('コンテキストの長いモデル')
+    expect(terminalProviderFailureText(new Error(CODE), shown('zh-CN'))).toContain('换用上下文更长的模型')
+    expect(terminalProviderFailureText(new Error('HTTP 500'), shown('ja-JP'))).toBeUndefined()
   })
 
   it('写稿步骤已有主进程保存的正文时，卡片不说未保存', () => {

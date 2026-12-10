@@ -504,9 +504,9 @@ async function runSession(sessionName, names, options, realKey = null, roots = c
           Object.assign(context, launched)
           await recording?.resume(context.page)
         },
-        installRealModels: async () => {
+        installRealModels: async (apiKey = realKey) => {
           assert.ok(realKey, '只有 --real-model 的会话能接真实模型')
-          const { generation, embedding } = realModelProfiles(realKey)
+          const { generation, embedding } = realModelProfiles(apiKey)
           for (const [channel, value] of [['llm:save-model', generation], ['llm:save-model', embedding],
             ['llm:set-default-model', generation.id], ['llm:set-default-embedding-model', embedding.id]]) {
             const result = await invoke(context.page, channel, value)

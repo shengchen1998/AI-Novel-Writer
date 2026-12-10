@@ -64,6 +64,7 @@ export type GenerationFailureCategory =
   | 'budget-exhausted'
   | 'provider-length'
   | 'provider-context'
+  | 'provider-auth'
   | 'network'
   | 'storage'
   | 'cancelled'
@@ -117,6 +118,7 @@ export function classifyGenerationFailure(
     || code.includes('TASK_BUDGET_SCOPE_SPLIT_REQUIRED')
   ) return 'capacity-preflight'
   if (code.includes('GENERATION_CONTEXT_LENGTH_EXCEEDED')) return 'provider-context'
+  if (code.includes('GENERATION_PROVIDER_AUTH_FAILED')) return 'provider-auth'
   if (CAPACITY_FAILURES.has(code)) return 'capacity-preflight'
   if (BUDGET_FAILURES.has(code)) return 'budget-exhausted'
   if (NETWORK_FAILURES.has(code)) return 'network'
@@ -124,12 +126,15 @@ export function classifyGenerationFailure(
   return 'unknown'
 }
 
-/** Registered guidance when the provider rejected the request as too long; undefined for any other failure. */
-export function providerContextFailureText(error: unknown, locale: ErrorDisplayLocale): string | undefined {
+export function isTerminalProviderCategory(category: GenerationFailureCategory): boolean {
+  return category === 'provider-context' || category === 'provider-auth'
+}
+
+export function terminalProviderFailureText(error: unknown, locale: ErrorDisplayLocale): string | undefined {
   let message = ''
   if (error instanceof Error) message = error.message
   else if (typeof error === 'string') message = error
-  if (classifyGenerationFailure(message, null) !== 'provider-context') return undefined
+  if (!isTerminalProviderCategory(classifyGenerationFailure(message, null))) return undefined
   return knownAppErrorMessage(locale, message)
 }
 
@@ -202,6 +207,7 @@ function failureCategoryLabel(category: GenerationFailureCategory, locale: Local
     'budget-exhausted': ['父任务预算', 'Parent task budget'],
     'provider-length': ['服务商长度终止', 'Provider length stop'],
     'provider-context': ['服务商上下文超长', 'Provider context limit'],
+    'provider-auth': ['服务商拒绝 API Key', 'Provider rejected API key'],
     network: ['网络', 'Network'],
     storage: ['保存', 'Storage'],
     cancelled: ['已取消', 'Cancelled'],
