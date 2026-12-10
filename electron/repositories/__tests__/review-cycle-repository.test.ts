@@ -282,6 +282,27 @@ describe('ReviewCycleRepository.create', () => {
     } finally { db.close() }
   })
 
+  it('accepts a keep-out goal with no quote when the draft left it out and opens a revision finding only for the one the draft wrote', () => {
+    const db = fixture()
+    const frozenGoals: FrozenChapterGoals = { chapterNumber: 1, coverage: 'not_configured', items: [
+      { id: 'ch1:avoid:1', text: '本章不要写：开场' }, { id: 'ch1:avoid:2', text: '本章不要写：反派露面' },
+    ] }
+    const model = { summary: '审稿完成', items: [{ category: '文风', severity: 'pass', description: '通过' }],
+      goalReviews: [
+        { id: 'ch1:avoid:1', status: 'unmet', description: '正文写了开场。', evidence: [{ quote: '开场' }] },
+        { id: 'ch1:avoid:2', status: 'completed', description: '反派没有出现。', evidence: [] },
+      ] }
+    try {
+      const seeded = seed(db, { frozenGoals, model })
+      create(db, seeded.call)
+      const goalFindings = db.prepare('SELECT target_id, status, expected_text FROM review_findings WHERE expected_text IS NOT NULL').all() as Record<string, unknown>[]
+      expect(goalFindings).toHaveLength(1)
+      expect(goalFindings[0]).toMatchObject({ target_id: 'ch1:avoid:1', status: 'unresolved' })
+      expect(goalFindings[0]!.expected_text).toMatch(/^本章不要写：开场\n/u)
+      expect(verifyM03ReviewCycle(db)).toBe(true)
+    } finally { db.close() }
+  })
+
   it('keeps different preflight identities after duplicate-quote anchoring fails and deduplicates an exact repeat', () => {
     const db = fixture()
     const source = '开场，重复证据，重复证据。'

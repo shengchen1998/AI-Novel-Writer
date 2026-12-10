@@ -246,7 +246,7 @@ function expectedLaunch(changes: { generationModelId: string; userGuidance: stri
     chapterInfo: {
       projectPath: PROJECT_PATH, chapterNumber: 5, title: '不要回头', role: '转折', purpose: '让林舟第一次违背信上的警告。',
       characters: ['林舟', '老周', '阿满'], keyEvents: '阅读灯熄灭三次；老周查票时叫出林舟母亲的名字。',
-      userGuidance, wordsTarget: 2600, knowledgeQueryHint,
+      suspenseHook: '座位上放着一张 1998 年的车票。', userGuidance, wordsTarget: 2600, knowledgeQueryHint,
     },
     session: SESSION,
     options: { generationModelId },

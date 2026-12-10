@@ -4,6 +4,7 @@ import { VisibleStreamFilter } from './visible-stream'
 import { StreamTransportDiagnostics } from './transport-diagnostics'
 import { providerFailureCode } from './provider-context-length'
 import { readProviderJson } from './provider-http-failure'
+import { modelFetch } from './model-fetch'
 
 function assertVisibleStreamPayload(value: unknown): void {
   const record = (input: unknown): input is Record<string, unknown> =>
@@ -110,7 +111,7 @@ export class GeminiProvider implements ILLMProvider {
       body.systemInstruction = { parts: [{ text: systemInstruction }] }
     }
 
-    const res = await fetch(url, {
+    const res = await modelFetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -184,7 +185,7 @@ export class GeminiProvider implements ILLMProvider {
         body.systemInstruction = { parts: [{ text: systemInstruction }] }
       }
 
-      const res = await transport.response(fetch(url, {
+      const res = await transport.response(modelFetch(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

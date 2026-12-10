@@ -7,8 +7,8 @@ import { SqliteSchemaAdapter, type AcceptedReviewCycleFailures } from '../migrat
 import fieldPolicyDocument from './portable-project-field-policy.json'
 
 export const PORTABLE_PROJECT_FORMAT_VERSION = 1 as const
-export const PORTABLE_SOURCE_SCHEMA_VERSION = 12 as const
-export const PORTABLE_READABLE_SOURCE_SCHEMA_VERSIONS = Object.freeze([7, 8, 9, 10, 11, PORTABLE_SOURCE_SCHEMA_VERSION] as const)
+export const PORTABLE_SOURCE_SCHEMA_VERSION = 13 as const
+export const PORTABLE_READABLE_SOURCE_SCHEMA_VERSIONS = Object.freeze([7, 8, 9, 10, 11, 12, PORTABLE_SOURCE_SCHEMA_VERSION] as const)
 export type PortableSourceSchemaVersion = typeof PORTABLE_READABLE_SOURCE_SCHEMA_VERSIONS[number]
 
 export type PortableFieldDisposition = 'preserve-domain' | 'historical-nonreplayable'
@@ -19,7 +19,7 @@ export interface PortableFieldPolicy {
   disposition: PortableFieldDisposition
   validator: string
   consumer: string
-  origin: 'signed-s01' | 'm01-m05-delta' | 'm06-delta' | 'm07-delta' | 'm08-delta' | 'm09-delta' | 'm10-delta' | 'registered-donor'
+  origin: 'signed-s01' | 'm01-m05-delta' | 'm06-delta' | 'm07-delta' | 'm08-delta' | 'm09-delta' | 'm10-delta' | 'm12-delta' | 'registered-donor'
   signedDisposition: string | null
 }
 
@@ -36,6 +36,7 @@ const m07Fields = new Set<string>(fieldPolicyDocument.m07Fields)
 const m08Fields = new Set<string>(fieldPolicyDocument.m08Fields)
 const m09Fields = new Set<string>(fieldPolicyDocument.m09Fields)
 const m10Fields = new Set<string>(fieldPolicyDocument.m10Fields)
+const m12Fields = new Set<string>(fieldPolicyDocument.m12Fields)
 const deltaCharacterFields = new Set<string>(fieldPolicyDocument.deltaCharacterFields)
 const optionalFields = new Set<string>(fieldPolicyDocument.optionalFields)
 const signedOverrides = fieldPolicyDocument.signedOverrides as Record<string, string>
@@ -54,7 +55,7 @@ function loadFieldPolicy(): ReadonlyMap<string, PortableFieldPolicy> {
     for (const [field, code] of Object.entries(fields)) {
       const rule = rules[code]
       const key = `${table}.${field}`
-      const delta = optionalFields.has(key) || deltaTables.has(table) || m06Tables.has(table) || m07Fields.has(key) || m08Fields.has(key) || m09Fields.has(key) || m10Fields.has(key)
+      const delta = optionalFields.has(key) || deltaTables.has(table) || m06Tables.has(table) || m07Fields.has(key) || m08Fields.has(key) || m09Fields.has(key) || m10Fields.has(key) || m12Fields.has(key)
         || table === 'characters' && deltaCharacterFields.has(field)
       const signedDisposition = delta ? null : signedOverrides[key] ?? signedDefaults[code]
       if (!field || !rule || rule.length !== 3 || !PORTABLE_FIELD_DISPOSITIONS.has(rule[0])
@@ -64,7 +65,7 @@ function loadFieldPolicy(): ReadonlyMap<string, PortableFieldPolicy> {
       }
       result.set(key, Object.freeze({ disposition: rule[0], validator: rule[1], consumer: rule[2],
         origin: optionalFields.has(key) ? 'registered-donor'
-          : m06Tables.has(table) ? 'm06-delta' : m07Fields.has(key) ? 'm07-delta' : m08Fields.has(key) ? 'm08-delta' : m09Fields.has(key) ? 'm09-delta' : m10Fields.has(key) ? 'm10-delta' : delta ? 'm01-m05-delta' : 'signed-s01', signedDisposition }))
+          : m06Tables.has(table) ? 'm06-delta' : m07Fields.has(key) ? 'm07-delta' : m08Fields.has(key) ? 'm08-delta' : m09Fields.has(key) ? 'm09-delta' : m10Fields.has(key) ? 'm10-delta' : m12Fields.has(key) ? 'm12-delta' : delta ? 'm01-m05-delta' : 'signed-s01', signedDisposition }))
     }
   }
   if (Object.keys(signedOverrides).some(key => result.get(key)?.origin !== 'signed-s01')) {
@@ -87,12 +88,13 @@ function quoteIdentifier(value: string): string { return `"${value.replaceAll('"
 
 const liveRowViews = new Set<string>(LIVE_ROW_VIEWS.map(item => item.view))
 const fieldsAddedAfter: Readonly<Record<PortableSourceSchemaVersion, ReadonlySet<string>>> = {
-  7: new Set([...m07Fields, ...m08Fields, ...m09Fields, ...m10Fields]),
-  8: new Set([...m08Fields, ...m09Fields, ...m10Fields]),
-  9: new Set([...m09Fields, ...m10Fields]),
-  10: m10Fields,
-  11: new Set(),
-  12: new Set(),
+  7: new Set([...m07Fields, ...m08Fields, ...m09Fields, ...m10Fields, ...m12Fields]),
+  8: new Set([...m08Fields, ...m09Fields, ...m10Fields, ...m12Fields]),
+  9: new Set([...m09Fields, ...m10Fields, ...m12Fields]),
+  10: new Set([...m10Fields, ...m12Fields]),
+  11: m12Fields,
+  12: m12Fields,
+  13: new Set(),
 }
 
 export function assertPortableSourceSchema(database: Database.Database,

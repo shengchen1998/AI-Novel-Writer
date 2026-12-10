@@ -49,7 +49,47 @@ export function guardFetch(originalFetch, route, policy, sink) {
       record(String(error?.name ?? 'error'))
       throw error
     }
-    record(response.status)
+    if (response.status === 200) record(200)
+    else {
+      const ms = Date.now() - started
+      const secret = (new Headers(options?.headers ?? (input instanceof Request ? input.headers : undefined)).get('authorization') ?? '')
+        .replace(/^Bearer\s+/i, '')
+      const escaped = JSON.stringify(secret).slice(1, -1)
+      const forms = secret ? [...new Set([secret, escaped, escaped.replaceAll('/', '\\/')])] : []
+      const mask = text => forms.reduce((masked, form) => masked.split(form).join('[已遮蔽]'), text)
+      const headers = {}
+      for (const name of ['x-siliconcloud-trace-id', 'x-request-id', 'server', 'content-type', 'via', 'date']) {
+        const value = response.headers.get(name)
+        if (value !== null) headers[name] = mask(value)
+      }
+      const chunks = []
+      let size = 0
+      let timer
+      const reader = response.clone().body?.getReader()
+      const reading = (async () => {
+        while (reader && size < 300 + Math.max(0, ...forms.map(form => new TextEncoder().encode(form).length))) {
+          const { done, value } = await reader.read()
+          if (done) break
+          chunks.push(value)
+          size += value.length
+        }
+      })().catch(error => String(error?.name ?? 'error'))
+      const bodyError = await Promise.race([reading, new Promise(resolve => { timer = setTimeout(resolve, 2000, 'timeout') })])
+      clearTimeout(timer)
+      reader?.cancel().catch(() => {})
+      const bytes = new Uint8Array(size)
+      chunks.reduce((offset, chunk) => { bytes.set(chunk, offset); return offset + chunk.length }, 0)
+      const clip = (text, limit) => new TextDecoder().decode(new TextEncoder().encode(text).subarray(0, limit), { stream: true })
+      let bodyHead = clip(mask(new TextDecoder().decode(bytes, { stream: true })), 300)
+      let fragment = 0
+      for (const form of forms) {
+        for (let length = form.length - 1; length >= 4 && length > fragment; length--) {
+          if (bodyHead.endsWith(form.slice(0, length))) fragment = length
+        }
+      }
+      if (fragment) bodyHead = `${clip(bodyHead.slice(0, -fragment), 300 - new TextEncoder().encode('[已遮蔽]').length)}[已遮蔽]`
+      sink.modelRequests.push({ path: url.pathname, status: response.status, ms, headers, bodyHead, ...(bodyError ? { bodyError } : {}) })
+    }
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.get('location')
       sink.externalRequests.push(location ? new URL(location, url).origin : `${url.origin}（重定向没有 Location）`)

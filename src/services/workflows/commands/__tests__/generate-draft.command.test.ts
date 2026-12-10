@@ -3,6 +3,7 @@ import { fixtureGenerationOutcome } from '../../../../../test/helpers/generation
 import { createHash } from 'node:crypto'
 
 import type { ChapterInfo } from '../../chapter-workflow'
+import type { BlueprintBridge } from '../../../../shared/blueprint-bridge-fields'
 import { useDraftStore } from '../../../../stores/draft-store'
 import { useProjectStore } from '../../../../stores/project-store'
 import { useLLMStore } from '../../../../stores/llm-store'
@@ -388,6 +389,7 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
     interfaceLocale?: 'ja-JP'
     chapterNumber?: number
     threadTasks?: unknown[]
+    bridge?: BlueprintBridge
     characters?: string[]
     characterAliases?: Array<{ name: string; characterId: string }>
     continuity?: Array<{
@@ -616,6 +618,7 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
       userGuidance: options.userGuidance,
       knowledgeQueryHint: options.knowledgeQueryHint,
       ...(options.threadTasks ? { threadTasks: options.threadTasks as ChapterInfo['threadTasks'] } : {}),
+      ...options.bridge,
     }, {
       ...(options.mainDefault ? {} : { dependencies: { createRuntime: options.runtime.createRuntime } }),
       resumeHandle: options.resumeHandle,
@@ -1727,6 +1730,76 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
     expect(user).toContain(`- 必需事件: ${keyEvents}`)
     expect(user).toContain(`- 章节钩子: ${suspenseHook}`)
     expect(user).toContain(`- 作者本章指导: ${userGuidance}`)
+  })
+
+  const bridgeFixture = (writingLanguage: 'zh-CN' | 'en-US', bridge?: BlueprintBridge) => {
+    let observedTask: GenerationTask | undefined
+    const runtime = fakeRuntime((_attempt, task) => {
+      observedTask = task
+      return outcome('正'.repeat(900), 'stop')
+    })
+    const fixture = setup({
+      runtime,
+      writingLanguage,
+      bridge,
+      chapterNumber: 2,
+      wordsTarget: 900,
+      characters: ['林舟', '苏晚'],
+      keyEvents: '林舟在渡口找到苏晚留下的船票。',
+      suspenseHook: '船票背面写着一个陌生的名字。',
+      userGuidance: '保持克制的语气。',
+      blueprints: [{ chapterNumber: 3, title: '第三章', keyEvents: '两人连夜南下。' }],
+      previousFinalizedContent: '林舟逃出地牢，左臂受伤。'.repeat(60),
+    })
+    return {
+      ...fixture,
+      run: async () => {
+        await fixture.command.execute({ step: {}, context: fixture.context, callbacks: fixture.callbacks })
+        return observedTask!
+      },
+    }
+  }
+  const promptOf = (task: GenerationTask) => task.messages.map(message => `[${message.role}]\n${message.content}`).join('\n\n')
+
+  it.each([
+    ['zh-CN', undefined],
+    ['en-US', undefined],
+    ['zh-CN', { startState: '', endState: '  ', mustAvoid: '', povCharacter: '' }],
+    ['en-US', { startState: ' ', endState: '', mustAvoid: '\n', povCharacter: '' }],
+  ] as const)('sends the %s final prompt unchanged when the chapter bridge fields are empty (%o)', async (writingLanguage, bridge) => {
+    const task = await bridgeFixture(writingLanguage, bridge).run()
+    await expect(promptOf(task)).toMatchFileSnapshot(`./__snapshots__/draft-prompt-empty-bridge.${writingLanguage}.txt`)
+  })
+
+  it.each([
+    ['zh-CN', ['- 本章起点（正文从这个局面接着写）: 林舟刚逃出地牢', '- 本章终点（正文写到这里收住，不越过）: 两人在渡口会合',
+      '- 本章不要写（正文不得出现）: 不要揭示苏晚的身份', '- 视角人物（本章以此人物的视角叙述）: 苏晚']],
+    ['en-US', ['- Chapter start (open the prose from this situation): 林舟刚逃出地牢', '- Chapter end (stop the prose here; do not go past it): 两人在渡口会合',
+      '- Keep out of this chapter (must not appear in the prose): 不要揭示苏晚的身份', '- Point-of-view character (narrate this chapter from this character’s viewpoint): 苏晚']],
+  ] as const)('puts each filled bridge field into the %s chapter blueprint and the execution card', async (writingLanguage, lines) => {
+    const bridge = { startState: '林舟刚逃出地牢', endState: '两人在渡口会合', mustAvoid: '不要揭示苏晚的身份', povCharacter: '苏晚' }
+    const task = await bridgeFixture(writingLanguage, bridge).run()
+    const user = task.messages.find(message => message.role === 'user')!.content
+
+    for (const line of lines) expect(user).toContain(line)
+    expect(user).toContain('"startState": "林舟刚逃出地牢"')
+  })
+
+  it.each([
+    ['zh-CN', { startState: '林舟刚逃出地牢，左臂受伤，身上只剩一把短刀', endState: '林舟与苏晚在渡口会合，决定连夜南下', mustAvoid: '不要揭示苏晚的真实身份；反派本章不露面', povCharacter: '林舟' }],
+    ['en-US', { startState: 'Lin Zhou has just escaped the dungeon with a wounded arm', endState: 'Lin Zhou and Su Wan meet at the ferry and decide to head south', mustAvoid: 'Do not reveal Su Wan’s true identity', povCharacter: '苏晚' }],
+  ] as const)('exports the %s final prompt with every bridge field filled', async (writingLanguage, bridge) => {
+    const task = await bridgeFixture(writingLanguage, bridge).run()
+    await expect(promptOf(task)).toMatchFileSnapshot(`./__snapshots__/draft-prompt-filled-bridge.${writingLanguage}.txt`)
+  })
+
+  it('adds only the filled bridge field', async () => {
+    const task = await bridgeFixture('zh-CN', { mustAvoid: '反派不露面' }).run()
+    const user = task.messages.find(message => message.role === 'user')!.content
+    expect(user).toContain('- 本章不要写（正文不得出现）: 反派不露面')
+    expect(user).not.toContain('本章起点')
+    expect(user).not.toContain('本章终点')
+    expect(user).not.toContain('视角人物（')
   })
 
   it('omits the execution card when all three author fields are empty', async () => {

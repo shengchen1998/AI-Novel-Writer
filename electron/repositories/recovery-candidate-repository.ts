@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto'
 
-import type {
-  RecoveryCandidate,
-  RecoveryCandidateRecordRequest,
-  RecoveryCandidateStatus,
-  RecoveryChapterSource,
+import {
+  recoveryChapterSource,
+  type RecoveryCandidate,
+  type RecoveryCandidateRecordRequest,
+  type RecoveryCandidateStatus,
+  type RecoveryChapterSource,
 } from '../../src/shared/recovery-candidate'
 import { getCurrentProjectPath, getProjectDb } from '../database'
 import { readPortableRuntimeFreeze } from '../services/portable-runtime-freeze'
@@ -43,21 +44,8 @@ function sha256(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex')
 }
 
-function sourceSnapshot(source: RecoveryChapterSource): RecoveryChapterSource {
-  return {
-    chapterNumber: source.chapterNumber,
-    title: source.title,
-    role: source.role,
-    purpose: source.purpose,
-    keyEvents: source.keyEvents,
-    characters: [...source.characters],
-    suspenseHook: source.suspenseHook ?? '',
-    userGuidance: source.userGuidance ?? '',
-  }
-}
-
 function serializedSource(source: RecoveryChapterSource): string {
-  return JSON.stringify(sourceSnapshot(source))
+  return JSON.stringify(recoveryChapterSource(source))
 }
 
 function visibleOnly(text: string): string {
@@ -82,16 +70,7 @@ function sourceIsCurrent(row: RecoveryCandidateRow): boolean {
   if (row.source_draft_identity_captured !== 1) return false
   const current = BlueprintRepository.getByChapter(row.chapter_number)
   if (!current) return false
-  const blueprintCurrent = sha256(serializedSource({
-    chapterNumber: current.chapterNumber,
-    title: current.title,
-    role: current.role,
-    purpose: current.purpose,
-    keyEvents: current.keyEvents,
-    characters: current.characters,
-    suspenseHook: current.suspenseHook,
-    userGuidance: current.userGuidance,
-  })) === row.source_hash
+  const blueprintCurrent = sha256(serializedSource(current)) === row.source_hash
   if (!blueprintCurrent) return false
 
   const currentDraft = DraftRepository.getLatestByChapter(row.chapter_number)

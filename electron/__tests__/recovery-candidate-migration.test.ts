@@ -12,7 +12,6 @@ vi.mock('../database', async () => {
   const fixture = await import('../../test/helpers/legacy-baseline-fixture')
   return { ...actual, getProjectDb: fixture.getLegacyNormalizationFixtureDb, getCurrentProjectPath: fixture.getLegacyNormalizationFixturePath }
 })
-import { BlueprintRepository } from '../repositories/blueprint-repository'
 import { RecoveryCandidateRepository } from '../repositories/recovery-candidate-repository'
 
 const require = createRequire(import.meta.url)
@@ -90,9 +89,11 @@ describe('recovery candidate source-draft migration', () => {
   it('leaves legacy draft identity unknown and fails closed', () => {
     const projectRoot = makeLegacyProject()
     openLegacyNormalizationFixture(projectRoot)
-    BlueprintRepository.upsert({ ...source, notes: '', notesUpdatedAt: '' })
-
     const db = getProjectDb()!
+    db.prepare(`INSERT INTO blueprints (chapter_number, title, role, purpose, key_events, characters, suspense_hook, user_guidance)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(source.chapterNumber, source.title, source.role, source.purpose, source.keyEvents,
+      JSON.stringify(source.characters), source.suspenseHook, source.userGuidance)
+
     expect(db.prepare(`
       SELECT source_draft_id, source_draft_version, source_draft_identity_captured
       FROM recovery_candidates WHERE candidate_id = 'legacy-candidate'

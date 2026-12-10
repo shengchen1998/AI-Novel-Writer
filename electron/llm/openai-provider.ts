@@ -8,6 +8,7 @@ import { version as appVersion } from '../../package.json'
 import { StreamTransportDiagnostics } from './transport-diagnostics'
 import { providerFailureCode } from './provider-context-length'
 import { readProviderJson } from './provider-http-failure'
+import { modelFetch } from './model-fetch'
 
 const OPENCODE_GO_USER_AGENT = `ai-novel-writer/${appVersion}`
 
@@ -130,7 +131,7 @@ export class OpenAIProvider implements ILLMProvider {
   ): Promise<Response> {
     const url = resolveOpenAIChatCompletionsUrl(model.baseUrl, model.provider)
     const headers = this.buildRequestHeaders(model, opts.conversationId)
-    const post = (outputTokenField: OutputTokenField) => fetch(url, {
+    const post = (outputTokenField: OutputTokenField) => modelFetch(url, {
       method: 'POST',
       headers,
       body: JSON.stringify(this.buildRequestBody(model, messages, opts, stream, outputTokenField)),

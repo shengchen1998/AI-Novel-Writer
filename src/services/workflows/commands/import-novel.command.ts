@@ -29,6 +29,7 @@ import {
   workflowMainProcessError,
 } from '../workflow-project-session'
 import { promptLanguageText } from '../../prompt-language'
+import { withoutBlueprintBridge } from '../../../shared/blueprint-bridge-fields'
 import { GenerationAttemptError, TerminalProviderFailureError } from '../../generation/generation-harness'
 import { createStructuredBatchExecutor, type StructuredBatchContract } from '../structured-batch-executor'
 import type { ChapterBlueprint } from '../directory-workflow'
@@ -763,7 +764,7 @@ export class InferBlueprintsPerChapterCommand extends BaseWorkflowCommand<void> 
       outputKey: blueprint => blueprint.chapterNumber,
       decode: content => parseBlueprintSemanticResponseText(content, activeChapterNumbers)
         .map(blueprint => ({
-          ...blueprint,
+          ...withoutBlueprintBridge(blueprint),
           userGuidance: '',
           notes: '',
           notesUpdatedAt: '',

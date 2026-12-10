@@ -7,6 +7,7 @@ import { useLLMStore } from './stores/llm-store'
 import { useProjectStore } from './stores/project-store'
 import { useWorkflowStore } from './stores/workflow-store'
 import { useLocaleStore } from './stores/locale-store'
+import { useDailyGoalStore } from './stores/daily-goal-store'
 import { ipc } from './services/ipc-client'
 import { useWindowCloseGuard } from './components/layout/use-window-close-guard'
 import ImportNovelDialog from './components/dialogs/ImportNovelDialog'
@@ -27,6 +28,7 @@ export default function App() {
   const initTheme = useThemeStore((s) => s.initTheme)
   const resolvedTheme = useThemeStore((s) => s.resolvedTheme)
   const initLocale = useLocaleStore((s) => s.init)
+  const initDailyGoal = useDailyGoalStore((s) => s.init)
   const exportOpen = useLayoutStore(s => s.exportOpen)
   const closeExport = useLayoutStore(s => s.closeExport)
   const importNovelOpen = useLayoutStore(s => s.importNovelOpen)
@@ -37,6 +39,7 @@ export default function App() {
 
   useEffect(() => {
     initLocale()
+    initDailyGoal()
     initTheme()
     initLLM()
     loadRecentProjects()
@@ -114,7 +117,7 @@ export default function App() {
       unsubActionToast()
       unsubAutoOpenNextChapter()
     }
-  }, [initLocale, initTheme, initLLM, loadRecentProjects])
+  }, [initLocale, initDailyGoal, initTheme, initLLM, loadRecentProjects])
 
   useEffect(() => {
     if (!ipc.isElectron) return

@@ -4,7 +4,7 @@ import type { ExpectedDraftSource, NovelConfig } from '../../src/shared/ipc-chan
 import { reviewRevisionContextV2, type PrepareReviewRevisionRequest, type ReviewMaterialIdentity, type ReviewRevisionContextV2,
   type ReviewRevisionMaterials } from '../../src/shared/review-revision-generation'
 import { parseHumanConfirmedReviewSnapshot, serializeHumanConfirmedReviewSnapshot } from '../../src/shared/human-confirmed-review'
-import { freezeChapterGoals, withChapterThreadGoals } from '../../src/shared/chapter-goal-review'
+import { freezeChapterGoals, withChapterAvoidGoals, withChapterThreadGoals } from '../../src/shared/chapter-goal-review'
 import { writtenChapterThreadTasks, type ChapterThreadTask } from '../../src/shared/narrative-thread'
 import { findBlueprintContinuityRisks } from '../../src/shared/consistency-preflight'
 import { CHARACTER_STATE_TEXT_FIELDS } from '../../src/shared/character-roster'
@@ -14,6 +14,7 @@ import { CURRENT_DRAFT_STATUS_SQL } from '../../src/shared/draft-status'
 import { ProjectCoreRepository } from '../repositories/project-core-repository'
 import { CharacterRepository } from '../repositories/character-repository'
 import { BlueprintRepository } from '../repositories/blueprint-repository'
+import { filledBlueprintBridge } from '../../src/shared/blueprint-bridge-fields'
 import { SummaryRepository } from '../repositories/summary-repository'
 import { ConsistencyExemptionRepository } from '../repositories/consistency-exemption-repository'
 import { ReviewRepository } from '../repositories/review-repository'
@@ -97,8 +98,8 @@ export function captureReviewRevisionContext(db: Database.Database, request: Pre
         originalReviewContentHash: textHash(original.content) }
     }
     const blueprints = BlueprintRepository.getAll(db).filter(row => row.chapterNumber >= source.chapterNumber && row.chapterNumber <= source.chapterNumber + 5)
-      .map(({ chapterNumber, title, role, purpose, keyEvents, characters, suspenseHook, userGuidance, notes }) =>
-        ({ chapterNumber, title, role, purpose, keyEvents, characters, suspenseHook, userGuidance, notes }))
+      .map(({ chapterNumber, title, role, purpose, keyEvents, characters, suspenseHook, userGuidance, notes, ...rest }) =>
+        ({ chapterNumber, title, role, purpose, keyEvents, characters, suspenseHook, userGuidance, notes, ...filledBlueprintBridge(rest) }))
     const currentBlueprint = blueprints.find(row => row.chapterNumber === source.chapterNumber)
     const projections = SummaryRepository.listFinalizedContinuityBefore(source.chapterNumber, db)
     const rows = db.prepare("SELECT d.id,d.chapter_number,d.version,c.body,o.finalization_id,o.chapter_title,o.content_hash,o.content_snapshot FROM drafts d JOIN contents c ON c.id=d.content_id LEFT JOIN finalization_outbox o ON o.draft_id=d.id WHERE d.status='finalized' AND d.chapter_number < ? AND NOT EXISTS (SELECT 1 FROM drafts n WHERE n.chapter_number=d.chapter_number AND n.status='finalized' AND (n.version>d.version OR n.version=d.version AND n.id>d.id)) ORDER BY d.chapter_number,d.id")
@@ -151,8 +152,9 @@ export function captureReviewRevisionContext(db: Database.Database, request: Pre
       writingLanguage: core.writingLanguage, uiLocale: request.uiLocale, authorInputs: structuredClone(request.authorInputs),
       characterStates: stateLines.join('\n') || (core.writingLanguage === 'en-US' ? '(none)' : '（暂无）'),
       worldbuilding: core.worldbuilding, history, blueprints, ...(predecessor ? { predecessor } : {}),
-      frozenGoals: withChapterThreadGoals(freezeChapterGoals(source.chapterNumber, currentBlueprint?.keyEvents,
+      frozenGoals: withChapterAvoidGoals(withChapterThreadGoals(freezeChapterGoals(source.chapterNumber, currentBlueprint?.keyEvents,
         [core.worldSetting, ...authorCards.map(card => card.notes)]), draftThreadTasks(db, source.id, source.chapterNumber), core.writingLanguage),
+        currentBlueprint?.mustAvoid, core.writingLanguage),
       preflightFindings: currentBlueprint ? findBlueprintContinuityRisks(history.flatMap(item => item.projection ? [item.projection] : []), currentBlueprint, ConsistencyExemptionRepository.list(db)) : [],
       ...(confirmation ? { confirmation } : {}), ...(recheck ? { recheck } : {}) }
   })()

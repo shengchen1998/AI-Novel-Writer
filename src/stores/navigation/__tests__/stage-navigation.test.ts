@@ -11,7 +11,7 @@ import { useStageStore } from '../stage-store'
 
 const PROJECT_PATH = 'C:\\novels\\stage'
 const SESSION = { projectId: 'stage', leaseId: 'lease-1', projectPath: PROJECT_PATH }
-const WRITE = { title: '夜雨', role: '发展', purpose: '交代来信', keyEvents: '收到密信', characters: '林岚', userGuidance: '' }
+const WRITE = { title: '夜雨', role: '发展', purpose: '交代来信', keyEvents: '收到密信', characters: '林岚', suspenseHook: '', userGuidance: '' }
 
 const originalLayout = useLayoutStore.getState()
 const originalDrafts = useDraftStore.getState()

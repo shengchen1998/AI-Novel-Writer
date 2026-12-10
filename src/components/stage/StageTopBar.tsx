@@ -9,6 +9,7 @@ import { useStageStore } from '../../stores/navigation/stage-store'
 import { useProjectStore } from '../../stores/project-store'
 import { Button } from '../ui/Button'
 import { Menu, type MenuGroupSpec } from '../ui/Menu'
+import DailyGoal from './DailyGoal'
 import RunCapsule from './RunCapsule'
 import { commandLabel } from './shortcut-keys'
 
@@ -95,6 +96,7 @@ export default function StageTopBar({ crumbs, library, focus, focusTitle, workMe
           <Settings size={16} aria-hidden="true" />
         </Button>
       )}
+      {!library && <DailyGoal />}
       {!library && (
         <span className="stage-saved" data-dirty={dirty || undefined} role="status">
           {dirty ? <CircleDashed size={13} aria-hidden="true" /> : <Check size={13} aria-hidden="true" />}

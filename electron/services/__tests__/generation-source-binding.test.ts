@@ -319,6 +319,15 @@ describe('main rebuilt generation sources', () => {
         const f = fixture(); f.input.authorInputs = [{ id, text: 'x'.repeat(8 * 1024 * 1024 + 1) }];
         expect(() => f.build()).toThrow(code);
     });
+    it('keeps a binding made before the chapter bridge columns existed while they stay empty', () => {
+        const f = fixture(); f.input.selectedBlueprintChapterNumbers = [2, 3];
+        f.db.exec("INSERT INTO blueprints(chapter_number,title) VALUES(3,'第三章')");
+        const beforeUpgrade = f.build();
+        for (const column of ['start_state', 'end_state', 'must_avoid', 'pov_character']) f.db.exec(`ALTER TABLE blueprints ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`);
+        expect(compareGenerationSourceBindings(beforeUpgrade.binding, f.build().binding)).toBe(true);
+        f.db.exec("UPDATE blueprints SET must_avoid='不要写船名' WHERE chapter_number=3");
+        expect(compareGenerationSourceBindings(beforeUpgrade.binding, f.build().binding)).toBe(false);
+    });
     it('binds explicitly selected blueprint rows and empty planning slots', () => {
         const f = fixture(); f.input.selectedBlueprintChapterNumbers = [2, 3];
         const original = f.build();

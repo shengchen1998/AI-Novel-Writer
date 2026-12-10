@@ -6,6 +6,7 @@ import {
   type PublicationStatus,
 } from '../repositories/finalization-repository'
 import { ChapterDeletionRepository } from '../repositories/chapter-deletion-repository'
+import { DraftRepository } from '../repositories/draft-repository'
 import { getCurrentProjectPath } from '../database'
 import { assertRequiredExpectedProjectPath } from '../utils/project-context'
 import {
@@ -14,6 +15,7 @@ import {
   type PublishManuscriptInput,
 } from './manuscript-publisher'
 import { PortableRuntimeFreezeError, readPortableRuntimeFreeze } from './portable-runtime-freeze'
+import { recordWriting } from './writing-stats-ledger'
 import type { Failure } from '../../src/shared/failure'
 
 export interface FinalizationRequest {
@@ -120,6 +122,7 @@ export class FinalizationService {
         finalizationId,
         reserved: ChapterDeletionRepository.reservedManuscriptTargets(),
       })
+      const saved = DraftRepository.getFull(request.draftId)?.content ?? ''
       record = FinalizationRepository.commit({
         finalizationId,
         draftId: request.draftId,
@@ -130,6 +133,7 @@ export class FinalizationService {
         contentRevision: request.contentRevision,
         targetFileName: target.fileName,
       })
+      recordWriting({ kind: 'author-edit', before: saved, after: request.content })
     } catch (error) {
       return {
         success: false,

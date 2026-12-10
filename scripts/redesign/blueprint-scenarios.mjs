@@ -19,12 +19,19 @@ const PAGE_CONTRAST = [
   ['.stage-bp-field > label', 4.5], ['.stage-bp-eyebrow', 3], ['.stage-bp-plan-no', 3], ['.stage-bp-plan-top', 3],
   ['.stage-bp-plan-status', 3], ['.stage-bp-card-status', 3],
   ['.stage-bp-field > label em', 3], ['.stage-bp-role select', 4.5], ['.pi-split .pi-btn', 4.5],
+  ['.stage-bp-bridge > summary', 4.5], ['.stage-bp-bridge > summary em', 3], ['.stage-bp-bridge > summary small', 3],
+  ['.stage-bp-pov', 4.5], ['.stage-bp-carry', 4.5],
 ]
 
 const withKeeperInChapter3 = context => seedStageSample(context, { beforeReload: async ({ page, invoke, path, session }) => {
   assert.equal((await invoke(page, 'db:blueprint-upsert', { chapterNumber: 3, title: STAGE_SAMPLE.titles[2], role: '发展',
     purpose: '推进灯塔与沉船的线索', keyEvents: '林岚在灯塔里找到新的线索', characters: ['林岚', '守塔人'],
     userGuidance: '前半章只写钟声，不写人脸。' }, path, session)).success, true)
+} })
+
+const withChapter4End = context => seedStageSample(context, { beforeReload: async ({ page, invoke, path, session }) => {
+  const current = await invoke(page, 'db:blueprint-get', 4, path, session)
+  assert.equal((await invoke(page, 'db:blueprint-upsert', { ...current, endState: '守塔人答应带林岚去看三十年前的值班日志' }, path, session)).success, true)
 } })
 
 const RELATION_PLAN = { role: '发展', purpose: '推进灯塔与沉船的线索', keyEvents: '林岚在灯塔里找到新的线索', characters: ['林岚', '守塔人'], suspenseHook: '', userGuidance: '', notes: '', notesUpdatedAt: '',
@@ -287,7 +294,7 @@ export const BLUEPRINT_SCENARIOS = {
     }
   } },
 
-  'blueprint-page': { model: false, setup: seedStageSample, run: async ({ page }) => {
+  'blueprint-page': { model: false, setup: withChapter4End, run: async ({ page }) => {
     await blueprint.open(page)
     await blueprint.planItem(page, 5).click()
     await blueprint.titleInput(page).waitFor({ state: 'visible' })
@@ -297,6 +304,10 @@ export const BLUEPRINT_SCENARIOS = {
     assert.equal(await blueprint.titleInput(page).inputValue(), STAGE_SAMPLE.titles[4])
     const primaries = await stage.root(page).locator('.stage-bp-head .pi-btn--primary').count()
     assert.equal(primaries, 2, '页头只有写下一章这一个拆分主按钮（主按钮与箭头）')
+    const bridge = page.getByRole('region', { name: '第 5 章蓝图' }).locator('.stage-bp-bridge')
+    await bridge.locator('summary').click()
+    await bridge.getByRole('button', { name: '沿用第 4 章的终点' }).waitFor({ state: 'visible' })
+    assert.equal(await bridge.locator('summary').evaluate(node => getComputedStyle(node).rowGap), '2px', '衔接区标题与说明行距按设计为 2px')
     assert.deepEqual(await contrastFailures(page, PAGE_CONTRAST), [], '蓝图页文字对比度不足')
   } },
 

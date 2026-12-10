@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { act, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import '../../../index.css'
 import '../../../styles/paper-ink/index.css'
 import type { ProjectData } from '../../../shared/ipc-channels'
+import type { WritingStatsSnapshot } from '../../../shared/writing-stats'
 import { useEditorStore, type EditorTab } from '../../../stores/editor-store'
 import { useProjectStore } from '../../../stores/project-store'
 import { ChevronDown } from 'lucide-react'
@@ -19,6 +20,14 @@ import StageTopBar from '../StageTopBar'
 
 let root: Root | undefined
 let host: HTMLDivElement | undefined
+const win = window as unknown as { aiNovelAPI?: { invoke: (channel: string) => Promise<WritingStatsSnapshot | undefined>; on: () => () => void } }
+
+beforeEach(() => {
+  win.aiNovelAPI = {
+    invoke: async channel => (channel === 'writing-stats:read' ? { today: '2026-12-10', recent: [] } : undefined),
+    on: () => () => undefined,
+  }
+})
 
 async function mount(element: ReactElement) {
   host = document.createElement('div')
@@ -34,6 +43,7 @@ afterEach(async () => {
   host?.remove()
   root = undefined
   host = undefined
+  delete win.aiNovelAPI
 })
 
 function accentPixels(element: HTMLElement) {

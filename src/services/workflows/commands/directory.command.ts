@@ -21,13 +21,16 @@ import {
   DirectoryWorkflowParams,
   ChapterBlueprint,
   commitDirectoryBlueprintRange,
+  loadDirectoryBlueprints,
   parseTextBlueprintsStrict,
   type DirectoryWorkflowProjectSnapshot,
 } from '../directory-workflow'
 import {
+  blueprintBridgeGenerationContract,
   blueprintSemanticGenerationContract,
   validateBlueprintSemanticItem,
 } from '../../../shared/blueprint-semantic-contract'
+import { settledBridgesOf, withSettledBridge } from '../../../shared/blueprint-bridge-fields'
 import { requireWorkflowProjectSession, workflowUiText, workflowWritingLanguage } from '../workflow-project-session'
 import { promptLanguageText } from '../../prompt-language'
 import { retryDirectoryCharacterSync } from '../directory-character-sync-recovery'
@@ -156,6 +159,7 @@ function buildCompactBlueprintTask(input: {
   pacingGuidance: string
   systemRole: string
   writingLanguage: NonNullable<CommandExecuteParams['context']['writingLanguage']>
+  bridgeContract: string
   diagnostic?: { code: string; path: string; field: string }
 }): GenerationTask {
   const facts = {
@@ -179,6 +183,7 @@ function buildCompactBlueprintTask(input: {
     JSON.stringify(facts),
     promptLanguageText(input.writingLanguage, '【输出合同】', '[Output contract]'),
     blueprintSemanticGenerationContract(input.writingLanguage),
+    input.bridgeContract,
     promptLanguageText(
       input.writingLanguage,
       `【精确 JSON 形状】{"blueprints":[{"chapterNumber":${input.chapterNumber},"title":"短标题","role":"简短结构标签","purpose":"一句简洁陈述","keyEvents":"简洁事件摘要","characters":["完整姓名"],"relationships":[],"suspenseHook":"一句简洁陈述"}]}`,
@@ -288,6 +293,20 @@ export class GenerateDirectoryCommand extends BaseWorkflowCommand<ChapterBluepri
     if (!template) throw authorError(context.interfaceLocale, { note: note('原有蓝图未改动。找不到章节蓝图的提示词，请到设置的「提示词模板」里恢复默认后重试。', 'Your blueprints are unchanged. The chapter blueprint prompt is missing; restore its default in Settings > Prompt templates and try again.', '既存のブループリントは変更していません。章のブループリント用のプロンプトが見つかりません。設定の「プロンプトテンプレート」で既定に戻してから、もう一度お試しください。') })
 
     let activeRange = { startChapter, endChapter }
+
+    return this.executeWithGenerationRuntime('structured', { context, callbacks, step }, async () => {
+    const settled = settledBridgesOf(await loadDirectoryBlueprints(expectedProjectPath, projectSession))
+    const bridgeContract = (validatedPrefix: readonly ChapterBlueprint[], items: readonly number[]) => {
+      const before = items[0]! - 1
+      const after = items.at(-1)! + 1
+      const previousEnd = (validatedPrefix.find(item => item.chapterNumber === before) ?? settled.get(before))?.endState
+      const nextStart = settled.get(after)?.startState
+      return blueprintBridgeGenerationContract(writingLanguage, [
+        ...(previousEnd ? [{ chapterNumber: before, endState: previousEnd }] : []),
+        ...items.map(chapterNumber => ({ chapterNumber, ...settled.get(chapterNumber) })),
+        ...(nextStart ? [{ chapterNumber: after, startState: nextStart }] : []),
+      ])
+    }
     const compactTaskFor = (
       item: number,
       validatedPrefix: readonly ChapterBlueprint[],
@@ -305,6 +324,7 @@ export class GenerateDirectoryCommand extends BaseWorkflowCommand<ChapterBluepri
         pacingGuidance: (context.data.pacingGuidance as string) || '',
         systemRole: template.systemRole || promptLanguageText(writingLanguage, '你是一位经验丰富的小说架构师。', 'You are an experienced fiction architect.'),
         writingLanguage,
+        bridgeContract: bridgeContract(validatedPrefix, [item]),
         diagnostic,
       })
     )
@@ -343,6 +363,7 @@ export class GenerateDirectoryCommand extends BaseWorkflowCommand<ChapterBluepri
           .withPacingGuidance((context.data.pacingGuidance as string) || '')
           .build()
           + `\n\n${blueprintSemanticGenerationContract(writingLanguage)}`
+          + `\n\n${bridgeContract(validatedPrefix, items)}`
           + `\n\n${blueprintCapacityGenerationContract(writingLanguage, wordsPerChapter)}`
 
         return {
@@ -369,10 +390,11 @@ export class GenerateDirectoryCommand extends BaseWorkflowCommand<ChapterBluepri
         activeRange.startChapter,
         activeRange.endChapter,
         context.interfaceLocale,
-      ),
+      ).map(item => withSettledBridge(item, settled.get(item.chapterNumber))),
       validateItem: validateBlueprintSemanticItem,
       syntaxRepairContract: ({ items }) => (
         `${blueprintSemanticGenerationContract(writingLanguage)}\n`
+        + `${bridgeContract([], items)}\n`
         + promptLanguageText(
           writingLanguage,
           `本次必须且只能完整返回以下 chapterNumber：${items.join('、')}。`,
@@ -380,8 +402,6 @@ export class GenerateDirectoryCommand extends BaseWorkflowCommand<ChapterBluepri
         )
       ),
     }
-
-    return this.executeWithGenerationRuntime('structured', { context, callbacks, step }, async () => {
     const cancellation = observeWorkflowCancellation(context)
     try {
       const batchResult = await (async () => {
@@ -500,7 +520,7 @@ export class GenerateDirectoryCommand extends BaseWorkflowCommand<ChapterBluepri
       continueDirectoryOperationId: this.params.continueDirectoryOperationId,
       resumeHandle: context.data.directoryResumeHandle as MainGenerationRunHandle | undefined,
       restartHandle: this.params.restartFrom,
-      selectedBlueprintChapterNumbers: [...new Set([...chapterNumbers, ...existingBlueprints.map(item => item.chapterNumber)])],
+      selectedBlueprintChapterNumbers: [...new Set([...chapterNumbers, ...existingBlueprints.map(item => item.chapterNumber), ...[startChapter - 1, endChapter + 1].filter(chapter => chapter >= 1 && chapter <= totalChapters)])],
       operation: 'chapter-blueprint-directory', promptKeys: ['chapter_blueprint_chunk'], skillStages: ['planning'], output: 'structured-data',
       authorInputs: [{ id: 'planning:target-units', text: String(targetUnits) }, { id: 'directory:pacing-guidance', text: typeof context.data.pacingGuidance === 'string' ? context.data.pacingGuidance : '' }, { id: 'directory:author-config', text: JSON.stringify(novelConfig) }, { id: 'directory:requested-range', text: JSON.stringify({ mode: this.params.mode, startChapter, endChapter }) }],
     })

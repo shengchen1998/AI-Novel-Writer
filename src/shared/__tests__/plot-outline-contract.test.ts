@@ -116,13 +116,13 @@ describe('chapter Markdown outline contract', () => {
     ['zh-CN', '# 情节大纲\n\n## 第0章：序章\n灯塔熄灭前夜。', '> 本大纲已覆盖至第 2 章（全书 30 章），其余章节将在后续批次继续生成。'],
     ['zh-CN', '## 第0章：序章\n灯塔熄灭前夜。', '> 本大纲已覆盖至第 5 章（全书 24 章），其余章节将在后续批次继续生成。'],
     ['en-US', '# Plot Outline\n\n## Chapter 0: Prologue\nThe night before.', '> This outline covers chapters 1-2 of 30; the remaining chapters will be generated in later batches.'],
-  ] as const)('只有序章、末尾还留着旧覆盖说明（%s）：生成第 1–2 章后旧说明去掉，新说明只在最后一行', (language, prologueText, staleTail) => {
+  ] as const)('只有序章、序章末尾一行说明句（%s）：生成第 1–2 章后它按作者原文留在序章里，新说明只在最后一行，能从第 3 章续写', (language, prologueText, authoredTail) => {
     const { tail, expected, join } = prologueBook(language, '')
     const title = language === 'zh-CN' ? '# 情节大纲' : '# Plot Outline'
-    const saved = renderPlotOutlineRange(join(1, 2), { from: 1, to: 2 }, expected(`${prologueText}\n\n${staleTail}`))
-    expect(saved).toBe(`${title}\n\n${prologueText.replace(`${title}\n\n`, '')}\n\n${join(1, 2)}\n\n${tail(2)}`)
-    expect(saved.split('\n').filter(line => line.startsWith('> ')).length).toBe(1)
+    const saved = renderPlotOutlineRange(join(1, 2), { from: 1, to: 2 }, expected(`${prologueText}\n\n${authoredTail}`))
+    expect(saved).toBe(`${title}\n\n${prologueText.replace(`${title}\n\n`, '')}\n\n${authoredTail}\n\n${join(1, 2)}\n\n${tail(2)}`)
     expect(saved.split('\n').at(-1)).toBe(tail(2))
+    expect(plotOutlineNextChapter(expected(saved))).toBe(3)
   })
 
   it.each([['zh-CN', '第0章'], ['en-US', 'Chapter 0']] as const)('序章加第 1–5 章（%s）从第 3 章重写第 3–5 章：有效，序章与第 1–2 章原样保留', (language, prologue) => {
@@ -191,6 +191,50 @@ describe('chapter Markdown outline contract', () => {
   })
   it('still rejects a later chapter line after an accepted 第N次 prose line', () => {
     expect(validPlotOutlineEntry('## 第7章：标题\n第一次读完那篇文章。\n第8章 追逐\n后续内容。', 7)).toBe(false)
+  })
+
+  const zhCoverage = (n: number, total = 24) => `> 本大纲已覆盖至第 ${n} 章（全书 ${total} 章），其余章节将在后续批次继续生成。`
+  const enCoverage = (n: number, total = 24) => `> This outline covers chapters 1-${n} of ${total}; the remaining chapters will be generated in later batches.`
+  const modelAttempt = (chapter: number, kind: 'normal' | 'compact', text: string) => ({
+    purpose: `plot-outline:chapter:${chapter}:${kind}`, status: 'settled' as const, finishReason: 'stop',
+    artifact: { artifactId: `${kind}-${chapter}`, text, revision: 1, textHash: 'a'.repeat(64) },
+  })
+  it.each([
+    ['章末整行中文说明', `## 第4章：新4\n新4。\n\n${zhCoverage(4)}`],
+    ['章末整行英文说明', `## 第4章：新4\n新4。\n\n${enCoverage(4)}`],
+    ['章号与全书章数都不是本书的', `## 第4章：新4\n新4。\n\n${zhCoverage(9, 30)}`],
+    ['说明行在正文中间', `## 第4章：新4\n${zhCoverage(4)}\n新4。`],
+    ['说明行末尾带空格', `## 第4章：新4\n新4。\n\n${zhCoverage(4)}  `],
+    ['CRLF 换行、说明行后还有正文', `## 第4章：新4\r\n新4。\r\n${zhCoverage(4)}\r\n林岚在灯塔下停住。`],
+  ])('#1164：模型产物里有一整行说明模板（%s）时不接受，改发 compact 重试', (_, text) => {
+    expect(derivePlotOutlineCursor({ from: 4, to: 4 }, 0, [modelAttempt(4, 'normal', text)])).toEqual({ kind: 'request', chapterNumber: 4, attempt: 'compact' })
+  })
+  it.each([
+    ['行内引用说明字样', `## 第4章：新4\n他想起那行「本大纲已覆盖至第 2 章」的字。`],
+    ['说明前面还有别的文字', `## 第4章：新4\n新4。\n他念道${zhCoverage(4)}`],
+    ['去掉引用符号的整行', `## 第4章：新4\n新4。\n\n${zhCoverage(4).slice(2)}`],
+    ['改了一个字的整行', `## 第4章：新4\n新4。\n\n${zhCoverage(4).replace('后续批次', '下个批次')}`],
+    ['行首缩进的说明', `## 第4章：新4\n新4。\n\n  ${zhCoverage(4)}`],
+  ])('#1164：只是引用说明字样、不是整行模板（%s）的模型产物照常接受', (_, text) => {
+    expect(derivePlotOutlineCursor({ from: 4, to: 4 }, 0, [modelAttempt(4, 'normal', text)])).toEqual({ kind: 'accept', chapterNumber: 4, artifactIds: ['normal-4'], text })
+  })
+  it('#1164：第一次章末抄了说明、重试写干净后，写回再续写，被接受的每一行都还在', () => {
+    const chapter = (n: number) => `## 第${n}章：作者${n}\n作者写的第${n}章。`
+    const synopsis = ['# 情节大纲', chapter(1), chapter(2), chapter(3), zhCoverage(3), chapter(4), chapter(5), chapter(6)].join('\n\n')
+    const source = { synopsis, totalChapters: 24, writingLanguage: 'zh-CN' as const }
+    const copied = `## 第4章：新4\n新4。\n\n${zhCoverage(4)}`, clean = '## 第4章：新4\n新4。\n\n林岚在灯塔下停住。'
+    const cursor = derivePlotOutlineCursor({ from: 4, to: 4 }, 0, [modelAttempt(4, 'normal', copied), modelAttempt(4, 'compact', clean)])
+    if (cursor.kind !== 'accept') throw new Error(`expected accept, got ${cursor.kind}`)
+    const written = renderPlotOutlineRange(cursor.text, { from: 4, to: 4 }, source)
+    const next = plotOutlineNextChapter({ ...source, synopsis: written })
+    expect(next).toBe(7)
+    const continued = renderPlotOutlineRange('## 第7章：续7\n续7。', { from: 7, to: 7 }, { ...source, synopsis: written }).split('\n')
+    expect(cursor.text.split('\n').filter(line => line.trim() && !continued.includes(line))).toEqual([])
+  })
+  it('#1164：两次产物都带整行说明时停在重试用尽，不写回任何一次', () => {
+    const copied = `## 第4章：新4\n新4。\n\n${zhCoverage(4)}`
+    expect(derivePlotOutlineCursor({ from: 4, to: 4 }, 0, [modelAttempt(4, 'normal', copied), modelAttempt(4, 'compact', copied)]))
+      .toEqual({ kind: 'stopped', chapterNumber: 4, reason: 'attempts-exhausted' })
   })
   it('returns within 200ms for a body line of 16000 repetitions of 第八、', () => {
     const run = '第八、'.repeat(16000)
@@ -261,12 +305,12 @@ describe('chapter Markdown outline contract', () => {
       }
     })
 
-    it('CRLF 换行的大纲生成后开头只有一行标准标题，旧覆盖说明（可连续多条）都去掉', () => {
+    it('CRLF 换行的大纲生成后开头只有一行标准标题，序章末尾的说明句（可连续多条）按作者原文保留', () => {
       const crlf = (text: string) => text.replaceAll('\n', '\r\n')
       const synopsis = crlf(`# 情节大纲\n\n## 第0章：序章\n灯塔熄灭前夜。\n\n${zhNote(3)}\n\n${zhNote(5)}`)
       const result = renderPlotOutlineRange(body, { from: 1, to: 2 }, expected(synopsis))
       expect(result.match(/# 情节大纲/gu)).toHaveLength(1)
-      expect(result).toBe(saved('## 第0章：序章\r\n灯塔熄灭前夜。'))
+      expect(result).toBe(saved(`## 第0章：序章\r\n灯塔熄灭前夜。\r\n\r\n${zhNote(3)}\r\n\r\n${zhNote(5)}`))
     })
 
     it('前言写在标准标题之前时，生成后也只有一行标准标题，前言原样保留', () => {
@@ -321,9 +365,9 @@ describe('chapter Markdown outline contract', () => {
     }
     const PROLOGUE = '## 第0章：序章\n守塔人听见第十三声钟。'
 
-    it('有序章时模型写第 1 章能看到作者的序章，看不到被替换的旧章与覆盖说明', () => {
-      expect(request(`# 情节大纲\n\n${PROLOGUE}\n\n> 本大纲已覆盖至第 2 章（全书 24 章），其余章节将在后续批次继续生成。`))
-        .toBe(`【已接受大纲前缀】\n${PROLOGUE}\n【已接受大纲前缀结束】`)
+    it('有序章时模型写第 1 章能看到作者的序章（序章末尾的说明句按原文带上），看不到被替换的旧章', () => {
+      const note = '> 本大纲已覆盖至第 2 章（全书 24 章），其余章节将在后续批次继续生成。'
+      expect(request(`# 情节大纲\n\n${PROLOGUE}\n\n${note}`)).toBe(`【已接受大纲前缀】\n${PROLOGUE}\n\n${note}\n【已接受大纲前缀结束】`)
       expect(request(`# 情节大纲\n\n${PROLOGUE}\n\n## 第1章：旧\n旧事。\n\n## 第3章：留\n留下。`))
         .toBe(`【已接受大纲前缀】\n${PROLOGUE}\n【已接受大纲前缀结束】`)
     })

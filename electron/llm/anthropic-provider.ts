@@ -5,6 +5,7 @@ import { VisibleStreamFilter } from './visible-stream'
 import { StreamTransportDiagnostics } from './transport-diagnostics'
 import { providerFailureCode } from './provider-context-length'
 import { readProviderJson } from './provider-http-failure'
+import { modelFetch } from './model-fetch'
 
 const ANTHROPIC_VERSION = '2023-06-01'
 
@@ -148,7 +149,7 @@ export class AnthropicProvider implements ILLMProvider {
     const url = resolveAnthropicMessagesUrl(model.baseUrl)
     const body = this.buildRequestBody(model, messages, opts, false)
 
-    const res = await fetch(url, {
+    const res = await modelFetch(url, {
       method: 'POST',
       headers: this.buildRequestHeaders(model),
       body: JSON.stringify(body),
@@ -225,7 +226,7 @@ export class AnthropicProvider implements ILLMProvider {
       const url = resolveAnthropicMessagesUrl(model.baseUrl)
       const body = this.buildRequestBody(model, messages, opts, true)
 
-      const res = await transport.response(fetch(url, {
+      const res = await transport.response(modelFetch(url, {
         method: 'POST',
         headers: this.buildRequestHeaders(model),
         body: JSON.stringify(body),

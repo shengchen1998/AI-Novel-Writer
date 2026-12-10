@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
-import { Check, MoreHorizontal, Pencil, X } from 'lucide-react'
+import { Check, ChevronRight, MoreHorizontal, Pencil, X } from 'lucide-react'
 import type { ChapterBlueprint } from '../../../services/workflows/directory-workflow'
+import { BLUEPRINT_BRIDGE_FIELDS, hasBlueprintBridge } from '../../../shared/blueprint-bridge-fields'
 import { chapterRoleOptions, chapterRoleSelectValue } from '../../../shared/chapter-role'
 import { sqliteTime } from '../../../shared/sqlite-time'
 import type { ChapterRow } from '../../../stores/navigation/stage-progress'
@@ -14,6 +15,7 @@ import { CHAPTER_PHASE_TEXT, CHAPTER_RUNNING_TEXT } from '../stage-text'
 
 interface BlueprintCardProps {
   blueprint: ChapterBlueprint
+  previous: ChapterBlueprint | undefined
   row: ChapterRow | undefined
   saving: boolean
   onField: <K extends EditableChapterBlueprintField>(key: K, value: ChapterBlueprint[K]) => void
@@ -21,7 +23,7 @@ interface BlueprintCardProps {
   onDelete: () => void
 }
 
-export default function BlueprintCard({ blueprint, row, saving, onField, onSave, onDelete }: BlueprintCardProps) {
+export default function BlueprintCard({ blueprint, previous, row, saving, onField, onSave, onDelete }: BlueprintCardProps) {
   const text = useLocaleStore(s => s.text)
   const [draft, setDraft] = useState({ chapter: blueprint.chapterNumber, name: '' })
   const person = draft.chapter === blueprint.chapterNumber ? draft.name : ''
@@ -133,6 +135,8 @@ export default function BlueprintCard({ blueprint, row, saving, onField, onSave,
             placeholder={text('结尾留下什么，让人想看下一章', 'What makes the reader turn to the next chapter', '次の章が気になるように、結末に何を残すか')} onChange={event => onField('suspenseHook', event.target.value)} />
         </div>
 
+        <BridgeFields key={`bridge:${blueprint.chapterNumber}`} blueprint={blueprint} previous={previous} onField={onField} />
+
         <div className="stage-bp-field">
           <label htmlFor={ids.guide}>{text('作者微操指导', 'Author guidance', '作者の詳細な指示')} <em>{text('写作此章时一并交给 AI，优先于蓝图', 'Sent with this chapter when writing; it takes priority over the blueprint', 'この章の執筆時にAIに渡し、ブループリントより優先します。')}</em></label>
           <textarea
@@ -148,6 +152,50 @@ export default function BlueprintCard({ blueprint, row, saving, onField, onSave,
         <Notes key={blueprint.chapterNumber} blueprint={blueprint} id={ids.notes} onChange={value => onField('notes', value)} />
       </div>
     </section>
+  )
+}
+
+function BridgeFields({ blueprint, previous, onField }: Pick<BlueprintCardProps, 'blueprint' | 'previous' | 'onField'>) {
+  const text = useLocaleStore(s => s.text)
+  const say = ([zh, en, ja]: readonly [string, string, string]) => text(zh, en, ja)
+  const [open] = useState(() => hasBlueprintBridge(blueprint))
+  const id = useId()
+  const carried = !blueprint.startState?.trim() && previous?.endState?.trim() ? previous : undefined
+  const pov = blueprint.povCharacter ?? ''
+
+  return (
+    <details className="stage-write-more stage-bp-bridge" open={open || undefined}>
+      <summary>
+        <ChevronRight size={14} aria-hidden />
+        {text('前后衔接与视角', 'Continuity and point of view', '前後のつながりと視点')}
+        <em>{text('可选', 'Optional', '任意')}</em>
+        <small>{text('写清从哪接、写到哪、哪些别写，AI 写这一章时会照做', 'Say where to pick up, where to stop, and what to leave out. The AI follows it when writing this chapter.', 'どこから続け、どこで止め、何を書かないかを書くと、AIがこの章を書くときに従います。')}</small>
+      </summary>
+      <div className="stage-bp-bridge-body">
+        {BLUEPRINT_BRIDGE_FIELDS.map(field => (
+          <div key={field.key} className="stage-bp-field">
+            <label htmlFor={`${id}-${field.key}`}>{say(field.label)} <em>{say(field.hint)}</em></label>
+            {field.key === 'povCharacter' ? (
+              <select id={`${id}-${field.key}`} className="stage-bp-pov" value={pov} onChange={event => onField('povCharacter', event.target.value)}>
+                <option value="">{say(field.placeholder)}</option>
+                {blueprint.characters.map((name, index) => <option key={`${index}:${name}`} value={name}>{name}</option>)}
+                {pov && !blueprint.characters.includes(pov) && (
+                  <option value={pov}>{text(`${pov}（不在出场人物中）`, `${pov} (not among this chapter’s characters)`, `${pov}（この章の登場人物にいません）`)}</option>
+                )}
+              </select>
+            ) : (
+              <textarea id={`${id}-${field.key}`} className="stage-bp-ctl" rows={1} value={blueprint[field.key] ?? ''}
+                placeholder={say(field.placeholder)} onChange={event => onField(field.key, event.target.value)} />
+            )}
+            {field.key === 'startState' && carried && (
+              <Button variant="text" size="sm" className="stage-bp-carry" onClick={() => onField('startState', carried.endState)}>
+                {text(`沿用第 ${carried.chapterNumber} 章的终点`, `Use the end of chapter ${carried.chapterNumber}`, `第${carried.chapterNumber}章の終わりを引き継ぐ`)}
+              </Button>
+            )}
+          </div>
+        ))}
+      </div>
+    </details>
   )
 }
 

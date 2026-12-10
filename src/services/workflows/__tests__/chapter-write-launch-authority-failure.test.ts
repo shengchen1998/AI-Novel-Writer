@@ -47,3 +47,10 @@ it('日文界面在缺少生成模型时说明如何配置', async () => {
   })
   expect(result).toEqual({ kind: 'blocked', message: '文章を生成できるモデルがありません。設定で生成モデルを追加するか、有効にしてください。' })
 })
+
+it('从蓝图打开的写章弹层把悬念钩子带进表单', async () => {
+  const { blueprintWritePrefill } = await import('../../chapter-write-launch')
+  const prefill = blueprintWritePrefill({ chapterNumber: 2, title: '雨夜', role: '发展', purpose: '', keyEvents: '', characters: ['林舟'],
+    suspenseHook: '门外传来敲门声', userGuidance: '' } as never)
+  expect(chapterWriteFormFromPrefill({ ...prefill, chapterNumber: 2 }, 2000).suspenseHook).toBe('门外传来敲门声')
+})

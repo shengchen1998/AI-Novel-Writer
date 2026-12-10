@@ -14,9 +14,10 @@ export const MIGRATION_LANE = Object.freeze([
   Object.freeze({ id: 'M09', from: 9, to: 10, owner: 'annotation-history' }),
   Object.freeze({ id: 'M10', from: 10, to: 11, owner: 'setup-ai-sources' }),
   Object.freeze({ id: 'M11', from: 11, to: 12, owner: 'review-proof-v2' }),
+  Object.freeze({ id: 'M12', from: 12, to: 13, owner: 'blueprint-bridge' }),
 ] as const)
 
-export const LATEST_SCHEMA_VERSION = 12
+export const LATEST_SCHEMA_VERSION = 13
 export type { MigrationId } from '../../src/shared/project-storage'
 
 export interface SchemaReader {

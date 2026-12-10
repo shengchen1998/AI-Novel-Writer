@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { freezeChapterGoals, parseChapterGoalReview } from '../chapter-goal-review'
+import { freezeChapterGoals, parseChapterGoalReview, withChapterAvoidGoals } from '../chapter-goal-review'
 import type { ConsistencyFinding } from '../consistency-preflight'
 import { buildReviewGenerationReport, parseReviewGenerationResult } from '../review-generation-report'
+import { createHumanConfirmedReviewSnapshot, renderHumanConfirmedReviewBrief } from '../human-confirmed-review'
 
 const passingItem = { category: '剧情连贯性', severity: 'pass', description: '未发现矛盾。' }
 const passing = { summary: '原始总结。', items: [passingItem] }
@@ -248,5 +249,27 @@ describe('buildReviewGenerationReport', () => {
 
   it('retains the strict model shape gate before adding trusted goal and preflight metadata', () => {
     expect(() => build({ content: JSON.stringify({ ...passing, items: [{ ...passingItem, goalId: goals.items[0]!.id }] }) })).toThrow('invalid review contract')
+  })
+})
+
+describe('「本章不要写」写进了正文', () => {
+  it('作者把这一项纳入修稿时，修稿提示词写明写了不该写的内容并附上原文', () => {
+    const prose = '苏晚摘下面纱，林舟这才认出她是失踪多年的公主。渡口风大。'
+    const frozenGoals = withChapterAvoidGoals(freezeChapterGoals(5, ''), '不要揭示苏晚的真实身份', 'zh-CN')
+    const report = build({ sourceContent: prose, frozenGoals, content: JSON.stringify({ ...passing, goalReviews: [
+      { id: 'ch5:avoid:1', status: 'unmet', description: '正文揭示了苏晚是公主。', evidence: [{ quote: '林舟这才认出她是失踪多年的公主' }] },
+    ] }) })
+    const avoid = report.items.find(item => item.goalId === 'ch5:avoid:1')!
+    expect(avoid).toMatchObject({ severity: 'error', quote: '林舟这才认出她是失踪多年的公主' })
+
+    const snapshot = createHumanConfirmedReviewSnapshot({
+      sourceReviewId: 7, sourceDraft: { id: 3, chapterNumber: 5, version: 1, status: 'reviewed', content: prose },
+      summary: String(report.summary), authorGuidance: '', goalReview: parseChapterGoalReview(report.goalReview) ?? undefined,
+      items: [{ category: String(avoid.category), severity: 'error', description: String(avoid.description), quote: String(avoid.quote),
+        goalId: 'ch5:avoid:1', decision: 'apply', origin: 'ai' }],
+    })
+    const brief = renderHumanConfirmedReviewBrief(snapshot!, 'zh-CN')
+    expect(brief).toContain('[本章不要写 / error] [AI 意见] 写了不该写的：不要揭示苏晚的真实身份')
+    expect(brief).toContain('相关原文：林舟这才认出她是失踪多年的公主')
   })
 })

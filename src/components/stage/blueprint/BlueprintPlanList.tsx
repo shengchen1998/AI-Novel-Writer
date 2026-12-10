@@ -1,5 +1,6 @@
 import { memo } from 'react'
-import { NotebookPen, Sparkle } from 'lucide-react'
+import { NotebookPen, Route, Sparkle } from 'lucide-react'
+import { hasBlueprintBridge } from '../../../shared/blueprint-bridge-fields'
 import type { ChapterBlueprint } from '../../../services/workflows/directory-workflow'
 import type { ChapterRow } from '../../../stores/navigation/stage-progress'
 import { useLocaleStore } from '../../../stores/locale-store'
@@ -32,6 +33,7 @@ const PlanItem = memo(function PlanItem({ blueprint, row, index, selected, next,
         <span className="stage-bp-plan-no">{blueprint.chapterNumber}</span>
         <span className="stage-bp-plan-name">{blueprint.title || text('未命名', 'Untitled', '無題')}</span>
         <span className="stage-bp-plan-marks">
+          {hasBlueprintBridge(blueprint) && <Route size={13} role="img" aria-label={text('已写前后衔接', 'Has chapter continuity', '前後のつながりあり')} />}
           {blueprint.userGuidance && <NotebookPen size={13} role="img" aria-label={text('有作者指导', 'Has author guidance', '作者の指示あり')} />}
           {blueprint.notes && <Sparkle size={13} role="img" aria-label={text('有章节要点', 'Has chapter notes', '章の要点あり')} />}
         </span>

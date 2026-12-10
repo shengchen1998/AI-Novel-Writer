@@ -17,7 +17,7 @@ import { afterIpc, seedStageSample } from './scenarios.mjs'
 import { countUnits, STAGE_SAMPLE, stageChapterTitle } from './stage-sample.mjs'
 
 const BOOK = STAGE_SAMPLE.name
-const TOTAL_CHAPTERS = 8
+export const TOTAL_CHAPTERS = 8
 const WORDS_PER_CHAPTER = 800
 const MODEL_WAIT = 10 * 60_000
 const KEY_EVENTS = [
@@ -63,11 +63,11 @@ async function read(context, channel, ...args) {
   return context.invoke(context.page, channel, ...args, session.projectPath, session)
 }
 
-export async function seedBook(context, { finalized = [], drafts = {}, core: coreFields = {}, characters = [] } = {}) {
+export async function seedBook(context, { finalized = [], drafts = {}, core: coreFields = {}, characters = [], genre = '悬疑', protagonist = {} } = {}) {
   const { app, page, roots, invoke, reload } = context
   await trackOpenedSession(app)
   const created = await invoke(page, 'project:create', { parentGrantId: (await chooseProjectDirectoryGrant(app, page, roots.projects)).grantId,
-    name: BOOK, genre: '悬疑', targetAudience: '成年读者', writingLanguage: 'zh-CN' }, randomUUID(), null)
+    name: BOOK, genre, targetAudience: '成年读者', writingLanguage: 'zh-CN' }, randomUUID(), null)
   assert.equal(created.success, true, created.error)
   const opened = await invoke(page, 'project:open', created.projectPath, randomUUID(), null)
   assert.equal(opened.success, true, opened.error)
@@ -80,7 +80,7 @@ export async function seedBook(context, { finalized = [], drafts = {}, core: cor
     expectedIdentityRevision: roster.identityRevision, schemaVersion: 1, intent: 'manual_edit',
     entries: [{ characterId: `draft:${randomUUID()}`, name: '林岚', role: 'protagonist', gender: '女', age: '28', appearance: '',
       personality: '冷静、执拗', background: '旧港潮汐记录的测绘师。', abilities: '读潮位刻痕', motivation: '查明失踪地图的来源。',
-      relationships: [], arc: '', notes: '' }, ...characters.map(character => ({ characterId: `draft:${randomUUID()}`, gender: '', age: '', appearance: '',
+      relationships: [], arc: '', notes: '', ...protagonist }, ...characters.map(character => ({ characterId: `draft:${randomUUID()}`, gender: '', age: '', appearance: '',
       abilities: '', relationships: [], arc: '', notes: '', ...character }))] }, projectPath, session)).success, true)
   const core = await invoke(page, 'db:project-core-update', { ...STAGE_SAMPLE.core, totalChapters: TOTAL_CHAPTERS, wordsPerChapter: WORDS_PER_CHAPTER, ...coreFields }, projectPath, session)
   assert.equal(core.success, true, core.failure?.code)
@@ -143,7 +143,7 @@ async function runSheetText(page) {
   } catch (error) { return `（读不到运行侧页：${error.message}）` }
 }
 
-export async function untilRunEnds(page, before, what, confirmations = []) {
+export async function untilRunEnds(page, before, what, confirmations = [], modelWait = MODEL_WAIT) {
   const started = Date.now()
   for (;;) {
     const state = await page.evaluate(({ before, selector }) => ({
@@ -159,15 +159,23 @@ export async function untilRunEnds(page, before, what, confirmations = []) {
         await confirm.click()
       }
     }
-    if (Date.now() - started > MODEL_WAIT) throw new Error(`${what}：${MODEL_WAIT / 60_000} 分钟内运行没有结束\n${await runSheetText(page)}`)
+    if (Date.now() - started > modelWait) throw new Error(`${what}：${modelWait / 60_000} 分钟内运行没有结束\n${await runSheetText(page)}`)
     await page.waitForTimeout(1000)
   }
 }
 
-async function runAndWait(page, trigger, what, confirmations) {
+async function runAndWait(page, trigger, what, confirmations, modelWait) {
   const before = await runsStarted(page)
   await trigger()
-  return untilRunEnds(page, before, what, confirmations)
+  return untilRunEnds(page, before, what, confirmations, modelWait)
+}
+
+async function continuationReady(toolbar) {
+  const insert = toolbar.getByRole('button', { name: '插入', disabled: false })
+  const failed = toolbar.getByRole('alert')
+  await insert.or(failed).first().waitFor({ state: 'visible', timeout: MODEL_WAIT })
+  if (await failed.count() > 0) throw new Error(`续写预览报错：${await failed.first().innerText()}`)
+  return insert
 }
 
 export async function openChapter(page, chapterNumber) {
@@ -175,15 +183,16 @@ export async function openChapter(page, chapterNumber) {
   await chapterView.open(page, chapterNumber)
 }
 
-const proseUnits = async page => countUnits(await chapterView.prose(page).innerText())
-
-export async function writeChapter(page, chapterNumber, confirmations) {
+export async function writeChapter(context, chapterNumber, confirmations, modelWait = MODEL_WAIT) {
+  const { page } = context
   await openChapter(page, chapterNumber)
   const ms = await runAndWait(page, () => chapterView.view(page).getByRole('button', { name: '写作此章', exact: true }).click(),
-    `写第 ${chapterNumber} 章`, confirmations)
+    `写第 ${chapterNumber} 章`, confirmations, modelWait)
   await chapterView.prose(page).filter({ hasText: /\S/ }).first().waitFor({ state: 'visible', timeout: 30_000 })
     .catch(async () => { throw new Error(`第 ${chapterNumber} 章写完后正文没有出现\n${await runSheetText(page)}`) })
-  return { ms, units: await proseUnits(page) }
+  const saved = await chapterView.savedDraft(context, await uiSession(context.app), chapterNumber)
+  const domUnits = countUnits(await chapterView.prose(page).innerText())
+  return { ms, units: saved.wordCount, domUnits, ...(domUnits !== saved.wordCount && { domMismatch: true }) }
 }
 
 async function postProcessSettled(page, chapterNumber) {
@@ -210,10 +219,10 @@ async function finalizeAndPostProcess(page, chapterNumber) {
   return { ms: Date.now() - started, steps }
 }
 
-export async function reviewReviseMerge(page, chapterNumber, confirmations) {
+export async function reviewReviseMerge(page, chapterNumber, confirmations, modelWait = MODEL_WAIT) {
   const measured = {}
   measured.reviewMs = await runAndWait(page, () => chapterView.view(page).getByRole('button', { name: 'AI 审稿', exact: true }).click(),
-    `第 ${chapterNumber} 章审稿`, confirmations)
+    `第 ${chapterNumber} 章审稿`, confirmations, modelWait)
   await chapterView.reviewSheet(page).waitFor({ state: 'visible', timeout: 30_000 })
     .catch(async () => { throw new Error(`第 ${chapterNumber} 章审稿结束后审稿侧页没有出现\n${await runSheetText(page)}`) })
   const revise = chapterView.reviseButton(page)
@@ -232,7 +241,7 @@ export async function reviewReviseMerge(page, chapterNumber, confirmations) {
     assert.equal(await finalizeNow.count(), 0, '添了意见后主按钮换成修稿')
     measured.authorNote = true
   }
-  measured.reviseMs = await runAndWait(page, () => revise.click(), `第 ${chapterNumber} 章修稿`, confirmations)
+  measured.reviseMs = await runAndWait(page, () => revise.click(), `第 ${chapterNumber} 章修稿`, confirmations, modelWait)
   await chapterView.merge(page).waitFor({ state: 'visible', timeout: 30_000 })
     .catch(async () => { throw new Error(`第 ${chapterNumber} 章修稿结束后没有出现修稿合并\n${await runSheetText(page)}`) })
   await chapterView.merge(page).getByRole('button', { name: '全部用修稿' }).click()
@@ -327,7 +336,7 @@ export const REAL_SCENARIOS = {
     const confirmations = []
     const chapters = {}
     for (const chapterNumber of [1, 2, 3]) {
-      const write = await writeChapter(page, chapterNumber, confirmations)
+      const write = await writeChapter(context, chapterNumber, confirmations)
       assert.ok(write.units > 0, `第 ${chapterNumber} 章写出了正文`)
       await shoot(`real-main-ch${chapterNumber}-written`)
       const review = await reviewReviseMerge(page, chapterNumber, confirmations)
@@ -391,7 +400,7 @@ export const REAL_SCENARIOS = {
     assert.equal(blueprints.length, TOTAL_CHAPTERS, '重启后蓝图都在')
     await shoot('real-gap-restarted')
 
-    measured.chapter4 = await writeChapter(page, 4, confirmations)
+    measured.chapter4 = await writeChapter(context, 4, confirmations)
     assert.ok(measured.chapter4.units > 0, '删掉中间一章后第 4 章照常写出正文')
     await shoot('real-gap-ch4-written')
 
@@ -561,9 +570,7 @@ export const REAL_SCENARIOS = {
     await prose.getByText(selected).first().click({ clickCount: 3 })
     const toolbar = page.getByRole('toolbar', { name: '选中文字的操作' })
     await toolbar.getByRole('button', { name: '续写' }).click()
-    const insert = toolbar.getByRole('button', { name: '插入', disabled: false })
-    await insert.waitFor({ state: 'visible', timeout: MODEL_WAIT })
-    await insert.click()
+    await (await continuationReady(toolbar)).click()
     await prose.getByText(selected).first().waitFor({ state: 'visible' })
     const after = await prose.innerText()
     const materials = await app.evaluate(() => globalThis.__editorBegin)
@@ -598,7 +605,7 @@ export const REAL_SCENARIOS = {
     for (const [index, paragraph] of context.evalBook.chapter13.entries()) {
       await prose.getByText(paragraph.slice(0, 20)).first().click({ clickCount: 3, position: { x: 40, y: 8 } })
       await toolbar.getByRole('button', { name: '续写' }).click()
-      await toolbar.getByRole('button', { name: '插入', disabled: false }).waitFor({ state: 'visible', timeout: MODEL_WAIT })
+      await continuationReady(toolbar)
       await toolbar.getByRole('button', { name: '取消' }).click()
       const begun = (await app.evaluate(() => globalThis.__editorBegins)).at(-1)
       assert.equal(begun.request.input.selectedText.trim(), paragraph, `续写点 ${index + 1} 选中的是第 ${index + 1} 段`)
@@ -651,7 +658,7 @@ export const REAL_SCENARIOS = {
     for (const [index, paragraph] of context.evalDoc.points.entries()) {
       await document.getByText(paragraph.slice(0, 20)).first().click({ clickCount: 3, position: { x: 40, y: 8 } })
       await toolbar.getByRole('button', { name: '续写' }).click()
-      await toolbar.getByRole('button', { name: '插入', disabled: false }).waitFor({ state: 'visible', timeout: MODEL_WAIT })
+      await continuationReady(toolbar)
       await toolbar.getByRole('button', { name: '取消' }).click()
       const begun = (await app.evaluate(() => globalThis.__editorBegins)).at(-1)
       assert.equal(begun.request.input.selectedText.trim(), paragraph, `续写点 ${index + 1} 选中的是夹具第 ${index + 1} 段`)

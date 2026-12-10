@@ -48,6 +48,10 @@ function createBlueprintDb(filename: string | Buffer = ':memory:'): BetterSqlite
       characters TEXT DEFAULT '[]',
       suspense_hook TEXT DEFAULT '',
       user_guidance TEXT DEFAULT '',
+      start_state TEXT NOT NULL DEFAULT '',
+      end_state TEXT NOT NULL DEFAULT '',
+      must_avoid TEXT NOT NULL DEFAULT '',
+      pov_character TEXT NOT NULL DEFAULT '',
       notes TEXT DEFAULT '',
       notes_updated_at TEXT DEFAULT '',
       created_at TEXT DEFAULT (datetime('now')),
@@ -663,5 +667,114 @@ describe('BlueprintRepository range commit', () => {
       BlueprintRepository.upsert(blueprintFor(1))
       expect(hintsFor(1)).toEqual({})
     })
+  })
+})
+
+describe('BlueprintRepository chapter bridge fields', () => {
+  const bridge = {
+    startState: '林舟刚逃出地牢，左臂受伤',
+    endState: '林舟与苏晚在渡口会合',
+    mustAvoid: '不要揭示苏晚的真实身份',
+    povCharacter: '林舟',
+  }
+
+  it('saves, reads back, and clears the four fields per chapter', () => {
+    const db = createBlueprintDb()
+    vi.mocked(getProjectDb).mockReturnValue(db)
+    try {
+      BlueprintRepository.upsertMany([{ ...blueprintFor(1), ...bridge }, blueprintFor(2)])
+
+      expect(BlueprintRepository.getByChapter(1)).toEqual({ ...blueprintFor(1), ...bridge })
+      expect(BlueprintRepository.getByChapter(2)).toEqual(blueprintFor(2))
+
+      BlueprintRepository.upsert({ ...blueprintFor(1), ...bridge, mustAvoid: '', povCharacter: '' })
+      expect(BlueprintRepository.getByChapter(1)).toEqual({ ...blueprintFor(1), startState: bridge.startState, endState: bridge.endState })
+    } finally {
+      db.close()
+    }
+  })
+
+  it('stores a field holding only whitespace as empty', () => {
+    const db = createBlueprintDb()
+    vi.mocked(getProjectDb).mockReturnValue(db)
+    try {
+      BlueprintRepository.upsert({ ...blueprintFor(1), startState: '  ', mustAvoid: '\n', povCharacter: bridge.povCharacter })
+      expect(db.prepare('SELECT start_state, end_state, must_avoid, pov_character FROM blueprints WHERE chapter_number = 1').get())
+        .toEqual({ start_state: '', end_state: '', must_avoid: '', pov_character: bridge.povCharacter })
+    } finally {
+      db.close()
+    }
+  })
+
+  it('keeps every filled field when the AI regenerates the range and fills only the empty ones from the request', () => {
+    const db = createBlueprintDb()
+    vi.mocked(getProjectDb).mockReturnValue(db)
+    try {
+      BlueprintRepository.upsert({ ...blueprintFor(1), ...bridge })
+      BlueprintRepository.upsert({ ...blueprintFor(2), endState: '作者写的终点' })
+      const regenerated = (chapterNumber: number) => ({ ...blueprintFor(chapterNumber), title: `新第${chapterNumber}章` })
+
+      BlueprintRepository.commitRange({
+        mode: 'full', operationId: 'regenerate-bridge', startChapter: 1, endChapter: 3,
+        blueprints: [
+          { ...regenerated(1), startState: '', endState: 'AI 写的终点' },
+          { ...regenerated(2), startState: 'AI 写的起点', endState: 'AI 改写的终点' },
+          { ...regenerated(3), mustAvoid: 'AI 写的禁区' },
+        ],
+      })
+
+      expect(BlueprintRepository.getAll()).toEqual([
+        { ...regenerated(1), ...bridge },
+        { ...regenerated(2), startState: 'AI 写的起点', endState: '作者写的终点' },
+        { ...regenerated(3), mustAvoid: 'AI 写的禁区' },
+      ])
+    } finally {
+      db.close()
+    }
+  })
+
+  it('replaces a stored bridge field only where the caller marks it as edited by the author, never on the request recovery flag alone', () => {
+    const db = createBlueprintDb()
+    vi.mocked(getProjectDb).mockReturnValue(db)
+    try {
+      BlueprintRepository.upsert({ ...blueprintFor(1), ...bridge })
+      BlueprintRepository.upsert({ ...blueprintFor(2), ...bridge })
+      const submitted = { startState: '', endState: '作者改过的终点', mustAvoid: '作者改过的禁区', povCharacter: '模型的视角' }
+
+      BlueprintRepository.commitRange({
+        mode: 'replace-range', operationId: 'author-recovery-bridge', startChapter: 1, endChapter: 2,
+        authorRecovery: { sourceHandle: {} as never, leaseEpoch: 'epoch' },
+        blueprints: [{ ...blueprintFor(1), ...submitted }, { ...blueprintFor(2), ...submitted }],
+      }, undefined, db, 'replace', new Map([[1, { startState: 'author', endState: 'author', mustAvoid: 'author', povCharacter: 'model' }]]))
+
+      expect(BlueprintRepository.getAll()).toEqual([
+        { ...blueprintFor(1), ...bridge, endState: '作者改过的终点', mustAvoid: '作者改过的禁区' },
+        { ...blueprintFor(2), ...bridge },
+      ])
+    } finally {
+      db.close()
+    }
+  })
+
+  it('replays an operation recorded before the upgrade when the same request now carries empty fields', () => {
+    const db = createBlueprintDb()
+    vi.mocked(getProjectDb).mockReturnValue(db)
+    try {
+      const recorded = BlueprintRepository.commitRange({
+        mode: 'full', operationId: 'before-upgrade', startChapter: 1, endChapter: 1, blueprints: [blueprintFor(1)],
+      })
+      const replay = BlueprintRepository.commitRange({
+        mode: 'full', operationId: 'before-upgrade', startChapter: 1, endChapter: 1,
+        blueprints: [{ ...blueprintFor(1), startState: '', endState: '', mustAvoid: '', povCharacter: '' }],
+      })
+
+      expect(replay).toMatchObject({ idempotent: true, payloadHash: recorded.payloadHash })
+      expect(() => BlueprintRepository.commitRange({
+        mode: 'full', operationId: 'before-upgrade', startChapter: 1, endChapter: 1,
+        blueprints: [{ ...blueprintFor(1), mustAvoid: '反派不露面' }],
+      })).toThrow('BLUEPRINT_OPERATION_CONFLICT')
+    } finally {
+      db.close()
+    }
   })
 })

@@ -52,7 +52,8 @@ export default function RunCapsule() {
   return (
     <button type="button" className="stage-capsule" data-tone={waiting ? 'warn' : undefined} aria-expanded={sheetOpen} onClick={() => toggle(run.id)}>
       <ProgressRing size={18} stroke={2} ratio={percent / 100} />
-      <span className="stage-capsule-label">{waiting ? text(`${run.title} · 等你确认`, `${run.title} · needs you`, `${run.title} · 確認待ち`) : step && !stepInTitle ? `${run.title} · ${runStepName(interfaceLocale, step.name)}` : run.title}</span>
+      <span className="stage-capsule-label">{waiting ? run.title : step && !stepInTitle ? `${run.title} · ${runStepName(interfaceLocale, step.name)}` : run.title}</span>
+      {waiting > 0 && <span className="stage-capsule-cue">{text(' · 等你确认', ' · needs you', ' · 確認待ち')}</span>}
       <b className="stage-capsule-value">{percent}%</b>
       <CapsuleWait runs={runs} />
     </button>

@@ -59,7 +59,8 @@ import { chapterThreadTasks, parseChapterThreadTasks, type ChapterThreadTask } f
 import { activeNarrativeThreadBlock, listRelevantNarrativeThreads, readCharacterProfiles, threadScheduleNote } from '../chapter-context-readers'
 import { promptLanguageText } from '../../prompt-language'
 import { countDraftUnits, DRAFT_UNIT_NAMES, draftTargetUnitRange } from '../../../shared/draft-units'
-import type { RecoveryChapterSource } from '../../../shared/recovery-candidate'
+import { recoveryChapterSource } from '../../../shared/recovery-candidate'
+import { BLUEPRINT_BRIDGE_FIELDS, filledBlueprintBridge, type BlueprintBridge } from '../../../shared/blueprint-bridge-fields'
 import type { CharacterTimelinePromptLines } from '../../../shared/character-timeline-prompt'
 import {
   assembleChapterMaterials,
@@ -253,7 +254,7 @@ type WriterChapterInfo = Pick<ChapterInfo,
   | 'suspenseHook'
   | 'userGuidance'
   | 'threadTasks'
->
+> & BlueprintBridge
 
 function toWriterChapterInfo(chapterInfo: ChapterInfo, threadTasks: readonly ChapterThreadTask[]): WriterChapterInfo {
   return {
@@ -265,6 +266,7 @@ function toWriterChapterInfo(chapterInfo: ChapterInfo, threadTasks: readonly Cha
     keyEvents: chapterInfo.keyEvents,
     suspenseHook: chapterInfo.suspenseHook,
     userGuidance: chapterInfo.userGuidance,
+    ...filledBlueprintBridge(chapterInfo),
     ...(threadTasks.length ? { threadTasks } : {}),
   }
 }
@@ -417,6 +419,7 @@ function chapterExecutionContractText(writingLanguage: WritingLanguage, chapterI
     { zhCN: '必需事件', enUS: 'Required events', value: chapterInfo.keyEvents },
     { zhCN: '章节钩子', enUS: 'Chapter hook', value: chapterInfo.suspenseHook },
     { zhCN: '作者本章指导', enUS: 'Author guidance for this chapter', value: chapterInfo.userGuidance },
+    ...BLUEPRINT_BRIDGE_FIELDS.map(({ key, contract }) => ({ ...contract, value: chapterInfo[key] })),
   ]
   const threadTasks = threadTaskLines(chapterInfo.threadTasks ?? [])
   const zhItems = [...executionItems.flatMap(item => item.value?.trim() ? [`- ${item.zhCN}: ${item.value}`] : []), ...threadTasks.zhCN].join('\n')
@@ -499,19 +502,6 @@ ${material.chapterMaterials}
 
 ${reconciliation}${chapterExecutionContractText(writingLanguage, material.chapterInfo).authorItems}`,
   )
-}
-
-function recoveryChapterSource(chapter: ChapterInfo): RecoveryChapterSource {
-  return {
-    chapterNumber: chapter.chapterNumber,
-    title: chapter.title,
-    role: chapter.role,
-    purpose: chapter.purpose,
-    keyEvents: chapter.keyEvents,
-    characters: [...chapter.characters],
-    suspenseHook: chapter.suspenseHook ?? '',
-    userGuidance: chapter.userGuidance ?? '',
-  }
 }
 
 async function sha256Hex(value: string): Promise<string> {

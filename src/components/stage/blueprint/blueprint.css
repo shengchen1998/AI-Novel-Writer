@@ -356,6 +356,55 @@
   box-shadow: var(--focus-ring);
 }
 
+.stage-write-more.stage-bp-bridge > summary {
+  flex-wrap: wrap;
+  row-gap: 2px;
+  font-size: var(--fs-12);
+  font-weight: 500;
+}
+
+.stage-bp-bridge > summary em {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.stage-bp-bridge > summary small {
+  flex-basis: 100%;
+  padding-left: 20px;
+  font-weight: 400;
+}
+
+.stage-bp-bridge-body {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin-top: var(--s-4);
+}
+
+.stage-bp-carry {
+  align-self: flex-start;
+}
+
+.stage-bp-pov {
+  align-self: flex-start;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--fs-13);
+  cursor: pointer;
+}
+
+.stage-bp-pov:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 .stage-bp-notes {
   padding-top: var(--s-5);
   border-top: 1px solid var(--rule);

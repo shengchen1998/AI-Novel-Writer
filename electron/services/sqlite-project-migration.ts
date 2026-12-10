@@ -14,6 +14,7 @@ import { M03_REVIEW_CYCLE_TABLES, priorReviewCycleFailures } from '../migrations
 import { M07_DRAFT_COLUMNS, logicalTableName, verifyM07ChapterRecycle } from '../migrations/m07-chapter-recycle'
 import { M08_EXEMPTION_COLUMNS, M08_TABLES } from '../migrations/m08-continuity-foundation'
 import { M10_PROJECT_CORE_COLUMNS } from '../migrations/m10-ai-sources'
+import { M12_BLUEPRINT_COLUMNS } from '../migrations/m12-blueprint-bridge'
 import { initializeLegacyBaselineSchema } from '../migrations/baseline-schema'
 import { ensureBaselineBlueprintTables } from '../migrations/baseline-blueprint-schema'
 import { initializeCharacterRosterMetadata } from '../repositories/character-roster-schema'
@@ -53,9 +54,10 @@ export interface ProjectSqliteEvidence {
   preContinuityDomain?: { tableCounts: Record<string, number>; authorContentHash: string }
   preAnnotationDomain?: { tableCounts: Record<string, number>; authorContentHash: string }
   preAiSourcesDomain?: { tableCounts: Record<string, number>; authorContentHash: string }
+  preBlueprintBridgeDomain?: { tableCounts: Record<string, number>; authorContentHash: string }
 }
-type DomainVariant = 'preIdentityDomain' | 'preAssetDomain' | 'preRecycleDomain' | 'preContinuityDomain' | 'preAnnotationDomain' | 'preAiSourcesDomain'
-const ALL_DOMAIN_VARIANTS: readonly DomainVariant[] = ['preIdentityDomain', 'preAssetDomain', 'preRecycleDomain', 'preContinuityDomain', 'preAnnotationDomain', 'preAiSourcesDomain']
+type DomainVariant = 'preIdentityDomain' | 'preAssetDomain' | 'preRecycleDomain' | 'preContinuityDomain' | 'preAnnotationDomain' | 'preAiSourcesDomain' | 'preBlueprintBridgeDomain'
+const ALL_DOMAIN_VARIANTS: readonly DomainVariant[] = ['preIdentityDomain', 'preAssetDomain', 'preRecycleDomain', 'preContinuityDomain', 'preAnnotationDomain', 'preAiSourcesDomain', 'preBlueprintBridgeDomain']
 
 function regular(file: string): void {
   const info = fs.lstatSync(file)
@@ -109,7 +111,7 @@ type DomainColumns = { name: string; columns: string[] }[]
 const quoteIdentifier = (value: string) => '"' + value.replaceAll('"', '""') + '"'
 const M05_ASSET_TABLES = ['character_avatar_assets', 'character_avatar_unresolved'] as const
 function domainColumns(db: BetterSqlite3.Database, preIdentity = false, preAsset = false, preRecycle = preIdentity,
-  preContinuity = preRecycle, preAnnotation = preContinuity, preAiSources = preAnnotation): DomainColumns {
+  preContinuity = preRecycle, preAnnotation = preContinuity, preAiSources = preAnnotation, preBlueprintBridge = preAiSources): DomainColumns {
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[]
   const postLegacyTables = [...M02_AUXILIARY_TABLES, ...M03_REVIEW_CYCLE_TABLES, ...M05_ASSET_TABLES] as readonly string[]
   return tables.filter(({ name }) => (!preAnnotation || name !== 'annotation_history')
@@ -120,7 +122,8 @@ function domainColumns(db: BetterSqlite3.Database, preIdentity = false, preAsset
       .filter(column => !preIdentity || name !== 'characters' || !(M02_ADDED_CHARACTER_COLUMNS as readonly string[]).includes(column))
       .filter(column => !preRecycle || logicalTableName(name) !== 'drafts' || !(M07_DRAFT_COLUMNS as readonly string[]).includes(column))
       .filter(column => !preContinuity || name !== 'consistency_exemptions' || !(M08_EXEMPTION_COLUMNS as readonly string[]).includes(column))
-      .filter(column => !preAiSources || name !== 'project_core' || !(M10_PROJECT_CORE_COLUMNS as readonly string[]).includes(column)),
+      .filter(column => !preAiSources || name !== 'project_core' || !(M10_PROJECT_CORE_COLUMNS as readonly string[]).includes(column))
+      .filter(column => !preBlueprintBridge || name !== 'blueprints' || !(M12_BLUEPRINT_COLUMNS as readonly string[]).includes(column)),
   }))
 }
 function domain(db: BetterSqlite3.Database, selection = domainColumns(db)): ProjectSqliteEvidence['domain'] {
@@ -153,7 +156,8 @@ function inspect(db: BetterSqlite3.Database, registry: MigrationRegistry, target
     ...(want('preRecycleDomain', 8) ? { preRecycleDomain: domain(db, domainColumns(db, false, false, true)) } : {}),
     ...(want('preContinuityDomain', 9) ? { preContinuityDomain: domain(db, domainColumns(db, false, false, false, true)) } : {}),
     ...(want('preAnnotationDomain', 10) ? { preAnnotationDomain: domain(db, domainColumns(db, false, false, false, false, true)) } : {}),
-    ...(want('preAiSourcesDomain', 11) ? { preAiSourcesDomain: domain(db, domainColumns(db, false, false, false, false, false, true)) } : {}) }
+    ...(want('preAiSourcesDomain', 11) ? { preAiSourcesDomain: domain(db, domainColumns(db, false, false, false, false, false, true)) } : {}),
+    ...(want('preBlueprintBridgeDomain', 13) ? { preBlueprintBridgeDomain: domain(db, domainColumns(db, false, false, false, false, false, false, true)) } : {}) }
 }
 function qualifiedLegacySource(db: BetterSqlite3.Database): string | null {
   const adapter = new SqliteSchemaAdapter(db)

@@ -11,6 +11,7 @@ import {
 } from '../../stores/workflow-store'
 import { currentInterfaceLocale, useLocaleStore } from '../../stores/locale-store'
 import { ipc } from '../ipc-client'
+import { filledBlueprintBridge } from '../../shared/blueprint-bridge-fields'
 import {
   guardArchitectureGeneration,
   guardChapterWriting,
@@ -145,6 +146,7 @@ async function definitionFor(
       suspenseHook: blueprint.suspenseHook,
       userGuidance: blueprint.userGuidance,
       wordsTarget: normalizeChapterWordsTarget(project.novelConfig.wordsPerChapter),
+      ...filledBlueprintBridge(blueprint),
     }, projectSession, { generationModelId, uiLocale })
   }
 

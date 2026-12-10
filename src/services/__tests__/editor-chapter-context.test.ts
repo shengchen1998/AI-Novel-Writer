@@ -73,3 +73,20 @@ it('相关线索超出条数或长度上限时，记下没带上的条数', asyn
   expect(tooLong.context.blocks.map(block => block.kind)).not.toContain('threads')
   expect(tooLong.threadsLeftOut).toBe(1)
 })
+it('蓝图填了本章起点、终点、不要写、视角人物时，续写的蓝图块逐项带上；没填时不出现', async () => {
+  bridge({ ...reads, 'db:blueprint-get': () => ({ ...blueprint, startState: '林岚刚爬上灯室', endState: '林岚拿到钥匙下塔', mustAvoid: '周砚不出场', povCharacter: '林岚' }) })
+  const filled = (await prepare('continue')).blocks.find(block => block.kind === 'blueprint')?.text
+  expect(filled).toContain('本章起点（正文从这个局面接着写）：林岚刚爬上灯室')
+  expect(filled).toContain('本章终点（正文写到这里收住，不越过）：林岚拿到钥匙下塔')
+  expect(filled).toContain('本章不要写（正文不得出现）：周砚不出场')
+  expect(filled).toContain('视角人物（本章以此人物的视角叙述）：林岚')
+
+  bridge({ ...reads, 'db:blueprint-get': () => ({ ...blueprint, mustAvoid: '周砚不出场' }) })
+  const one = (await prepare('continue')).blocks.find(block => block.kind === 'blueprint')?.text
+  expect(one).toContain('本章不要写（正文不得出现）：周砚不出场')
+  expect(one).not.toContain('本章起点')
+
+  bridge(reads)
+  const empty = (await prepare('continue')).blocks.find(block => block.kind === 'blueprint')?.text
+  expect(empty).toBe('标题：北塔\n本章目的：找钥匙\n关键事件：林岚在北塔找到钥匙\n出场人物：林岚\n作者微操：别让周砚出场')
+})

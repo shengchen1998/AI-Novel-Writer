@@ -26,7 +26,7 @@ export const I897_SCENARIOS = {
     await page.getByRole('menuitem', { name: 'Export…' }).click()
     const dialog = page.getByRole('dialog', { name: 'Export project' })
     await dialog.getByRole('button', { name: 'Choose folder and export', exact: true }).click()
-    const failure = dialog.getByText('Failed to write the exported file.', { exact: true })
+    const failure = dialog.getByText('Could not write the exported file. Try again.', { exact: true })
     await failure.waitFor({ state: 'visible', timeout: 30_000 })
     const dialogText = await dialog.innerText()
     assert.doesNotMatch(dialogText, /IPC_HANDLER_FAILED|something unexpected went wrong|\p{Script=Han}/iu, dialogText)

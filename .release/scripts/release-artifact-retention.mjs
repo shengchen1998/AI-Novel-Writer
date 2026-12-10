@@ -3,9 +3,12 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
 export const PROMOTION_WORKFLOW = '.github/workflows/cross-platform-runtime-artifact-promotion.yml';
+const DELETION_READBACKS = 12;
+const DELETION_READBACK_INTERVAL_MS = 5000;
 const PLATFORMS = ['macos-arm64', 'macos-x64', 'windows'];
 const digest = value => /^sha256:[0-9a-f]{64}$/.test(String(value));
 const positiveId = value => Number.isSafeInteger(value) && value > 0;
@@ -102,33 +105,43 @@ export async function verifyRelease(evidence, api) {
   return release;
 }
 
-export async function cleanup(evidence, context, api, currentRunId) {
-  validateEvidence(evidence, context);
-  await verifyRelease(evidence, api);
-  // Block any other active promotion: its dispatch can select an older SHA.
+async function activePromotion(evidence, api) {
   for (const status of ['in_progress', 'queued', 'waiting', 'pending', 'requested']) {
     for (let page = 1; ; page++) {
       const result = await api(`/actions/runs?status=${status}&per_page=100&page=${page}`);
       assert.ok(Array.isArray(result.workflow_runs));
       const blocker = result.workflow_runs.find(run => run.id !== evidence.promotion.runId &&
         String(run.path).split('@')[0] === PROMOTION_WORKFLOW && run.status !== 'completed');
-      if (blocker) return { skipped: 'another promotion is active', runId: blocker.id, deletedBytes: 0 };
+      if (blocker) return blocker;
       if (result.workflow_runs.length < 100) break;
     }
   }
-  // Complete all validation before the first deletion; never delete by name/age.
-  await assertSources(evidence, api, currentRunId, true);
+  return null;
+}
+
+export async function cleanup(evidence, context, api, currentRunId, sleep = delay) {
+  validateEvidence(evidence, context);
   const deleted = [];
+  const result = () => ({ deleted, deletedBytes: deleted.reduce((sum, a) => sum + a.bytes, 0) });
   for (const saved of evidence.artifacts) {
+    await verifyRelease(evidence, api);
+    const blocker = await activePromotion(evidence, api);
+    if (blocker) return { skipped: 'another promotion is active', runId: blocker.id, ...result() };
+    await assertSources(evidence, api, currentRunId, true);
     const path = `/actions/artifacts/${saved.id}`;
     const live = await api(path, 'GET', true);
     if (!live) continue; // An already-absent, recorded ID is safe on a retry.
     assertArtifactUnchanged(live, saved);
     await api(path, 'DELETE', true);
-    assert.equal(await api(path, 'GET', true), null, `artifact ${saved.id} deletion not confirmed`);
+    let remaining = await api(path, 'GET', true);
+    for (let readback = 1; remaining !== null && readback < DELETION_READBACKS; readback++) {
+      await sleep(DELETION_READBACK_INTERVAL_MS);
+      remaining = await api(path, 'GET', true);
+    }
+    assert.equal(remaining, null, `artifact ${saved.id} deletion not confirmed`);
     deleted.push({ id: saved.id, bytes: saved.size });
   }
-  return { deleted, deletedBytes: deleted.reduce((sum, a) => sum + a.bytes, 0) };
+  return result();
 }
 
 function githubApi(repository, token) {

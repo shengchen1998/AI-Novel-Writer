@@ -1,3 +1,4 @@
+import type { BlueprintBridge } from './blueprint-bridge-fields'
 import { findRelationReversals, findUndecidedRelations } from './blueprint-relation-conflict'
 import { latestNodesBefore, type ContinuityNode, type LatestContinuityNodes } from './character-continuity'
 import type { FinalizedContinuityProjection, PendingFinalizedRelationCandidate } from './finalized-continuity'
@@ -25,7 +26,7 @@ export interface ReviewLike {
   [key: string]: unknown
 }
 
-export interface BlueprintForPreflight {
+export interface BlueprintForPreflight extends BlueprintBridge {
   chapterNumber: number
   title: string
   role: string

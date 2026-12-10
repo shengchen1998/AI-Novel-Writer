@@ -8,6 +8,7 @@ import { EDITOR_CONTEXT_PLAN, EDITOR_CONTEXT_PREVIOUS_ENDING_BELOW, type EditorC
   type EditorInlineChapterContext, type EditorInlineRequest } from '../shared/editor-inline-generation'
 import type { NovelConfig, ProjectSessionContext } from '../shared/ipc-channels'
 import type { WritingLanguage } from '../shared/writing-language'
+import { BLUEPRINT_BRIDGE_FIELDS } from '../shared/blueprint-bridge-fields'
 
 type Read = { text: string } | 'unreadable'
 
@@ -40,6 +41,7 @@ export async function prepareEditorChapterContext(request: {
       [say('标题', 'Title'), blueprint.title], [say('本章作用', 'Role'), blueprint.role], [say('本章目的', 'Purpose'), blueprint.purpose],
       [say('关键事件', 'Key events'), blueprint.keyEvents], [say('出场人物', 'Characters'), blueprint.characters.join(say('、', ', '))],
       [say('悬念钩子', 'Hook'), blueprint.suspenseHook], [say('作者微操', 'Author guidance'), blueprint.userGuidance],
+      ...BLUEPRINT_BRIDGE_FIELDS.map(({ key, contract }) => [say(contract.zhCN, contract.enUS), blueprint[key]]),
     ].filter(([, value]) => value?.trim()).map(([label, value]) => `${label}${say('：', ': ')}${value!.trim()}`).join('\n') },
     characters: async () => {
       if (!names.length) return { text: '' }

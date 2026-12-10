@@ -558,6 +558,94 @@ describe('蓝图阶段', () => {
     expect((saved as ChapterBlueprint[]).find(item => item.chapterNumber === 2)).toMatchObject({ title: '北堤夜雨', userGuidance: '节奏放慢，只写声音。' })
   })
 
+  describe('前后衔接与视角', () => {
+    const group = () => document.querySelector<HTMLDetailsElement>('.stage-bp-bridge')!
+    const toggle = () => act(async () => group().querySelector('summary')!.click())
+    const mark = (chapter: number) => page.getByRole('button', { name: new RegExp(`^${chapter}\\D`) }).getByRole('img', { name: '已写前后衔接' })
+
+    it('都没填时收起，列表不加标记；展开填写后上一章的终点可以一键沿用为下一章的起点', async () => {
+      await renderPage()
+      await act(async () => page.getByRole('button', { name: /^1\D/ }).click())
+      expect(group().open).toBe(false)
+      await expect.element(mark(1)).not.toBeInTheDocument()
+
+      await toggle()
+      await act(async () => page.getByRole('textbox', { name: /^本章终点/ }).fill('林岚在旧港登船'))
+      await expect.element(mark(1)).toBeVisible()
+      await act(async () => page.getByRole('button', { name: /^2\D/ }).click())
+      await toggle()
+      await act(async () => page.getByRole('button', { name: '沿用第 1 章的终点' }).click())
+
+      await expect.element(page.getByRole('textbox', { name: /^本章起点/ })).toHaveValue('林岚在旧港登船')
+      await expect.element(page.getByRole('button', { name: '沿用第 1 章的终点' })).not.toBeInTheDocument()
+      await act(async () => page.getByRole('button', { name: '保存此章' }).click())
+      await vi.waitFor(() => expect(calls('db:blueprint-upsert').map(call => call[1])).toMatchObject([{ chapterNumber: 2, startState: '林岚在旧港登船' }]))
+    })
+
+    it('上一章没写终点、或本章已写起点时，不出现沿用按钮', async () => {
+      stored = [blueprint(1, '旧港'), { ...blueprint(2, '北堤'), startState: '自己写的起点' }, blueprint(3, '灯室')]
+      await renderPage()
+      await act(async () => page.getByRole('button', { name: /^2\D/ }).click())
+      await expect.element(page.getByRole('textbox', { name: /^本章起点/ })).toHaveValue('自己写的起点')
+      expect(page.getByRole('button', { name: /沿用第/ }).elements()).toHaveLength(0)
+      await act(async () => page.getByRole('button', { name: /^3\D/ }).click())
+      await toggle()
+      expect(page.getByRole('button', { name: /沿用第/ }).elements()).toHaveLength(0)
+    })
+
+    it('中间缺章时不拿更早一章的终点当上一章', async () => {
+      stored = [{ ...blueprint(1, '旧港'), endState: '林岚在旧港登船' }, blueprint(3, '灯室')]
+      await renderPage()
+      await act(async () => page.getByRole('button', { name: /^3\D/ }).click())
+      await toggle()
+      await expect.element(page.getByRole('textbox', { name: /^本章起点/ })).toBeVisible()
+      expect(page.getByRole('button', { name: /沿用第/ }).elements()).toHaveLength(0)
+    })
+
+    it('填过的章默认展开，清空内容时不收起；切到别的章再回来值还在', async () => {
+      stored = [blueprint(1, '旧港'), { ...blueprint(2, '北堤'), mustAvoid: '守塔人不露面' }, blueprint(3, '灯室')]
+      await renderPage()
+      await act(async () => page.getByRole('button', { name: /^2\D/ }).click())
+      expect(group().open).toBe(true)
+      await expect.element(mark(2)).toBeVisible()
+      await act(async () => page.getByRole('textbox', { name: /^本章不要写/ }).fill(''))
+      expect(group().open).toBe(true)
+      await act(async () => page.getByRole('textbox', { name: /^本章不要写/ }).fill('钟声不响'))
+      await act(async () => page.getByRole('button', { name: /^1\D/ }).click())
+      await act(async () => page.getByRole('button', { name: /^2\D/ }).click())
+      await expect.element(page.getByRole('textbox', { name: /^本章不要写/ })).toHaveValue('钟声不响')
+    })
+
+    it('视角人物只能选不指定或本章出场人物；旧值不在出场人物里时照样显示并注明', async () => {
+      stored = [blueprint(1, '旧港'), { ...blueprint(2, '北堤'), povCharacter: '周砚' }, blueprint(3, '灯室')]
+      await renderPage()
+      await act(async () => page.getByRole('button', { name: /^2\D/ }).click())
+      const pov = page.getByRole('combobox', { name: /^视角人物/ })
+      await expect.element(pov).toHaveValue('周砚')
+      expect([...(pov.element() as HTMLSelectElement).options].map(option => option.text))
+        .toEqual(['不指定（沿用全书视角）', '林岚', '守塔人', '周砚（不在出场人物中）'])
+      await act(async () => pov.selectOptions('林岚'))
+      expect([...(pov.element() as HTMLSelectElement).options].map(option => option.text)).toEqual(['不指定（沿用全书视角）', '林岚', '守塔人'])
+      await act(async () => page.getByRole('button', { name: '保存此章' }).click())
+      await vi.waitFor(() => expect(calls('db:blueprint-upsert').map(call => call[1])).toMatchObject([{ chapterNumber: 2, povCharacter: '林岚' }]))
+    })
+
+    it.each([
+      ['en-US', 'Continuity and point of view', /^Chapter end/],
+      ['ja-JP', '前後のつながりと視点', /^この章の終わり/],
+    ] as const)('%s 界面的分组标题与字段名', async (interfaceLocale, heading, endLabel) => {
+      stored = [blueprint(1, '旧港'), { ...blueprint(2, '北堤'), endState: '登船' }]
+      useLocaleStore.setState({ interfaceLocale, locale: 'en-US' })
+      try {
+        await act(async () => root?.render(<div className="paper-ink"><StageBlueprint projectKey={PROJECT_PATH} initialChapterNumber={2} /></div>))
+        await vi.waitFor(() => expect(group().querySelector('summary')!.textContent).toContain(heading))
+        await expect.element(page.getByRole('textbox', { name: endLabel })).toHaveValue('登船')
+      } finally {
+        useLocaleStore.setState({ interfaceLocale: 'zh-CN', locale: 'zh-CN' })
+      }
+    })
+  })
+
   describe('保存后的连续性提示', () => {
     const planned = () => {
       stored = [blueprint(2, '同行'), blueprint(3, '灯室')]
@@ -2040,6 +2128,7 @@ describe('单章蓝图的字段直接可读（#702）', () => {
   const NOTES = ['## 剧情节点', '- [转折] 潮汐表被整册拆走', '- **林岚**：认出父亲的字迹'].join('\n')
   const long = (chapterNumber: number, title: string): ChapterBlueprint => ({
     ...blueprint(chapterNumber, title), purpose: LONG, keyEvents: LONG, suspenseHook: LONG, userGuidance: LONG, notes: NOTES,
+    startState: LONG, endState: LONG, mustAvoid: LONG,
   })
   const innerScrolls = () => [...document.querySelectorAll<HTMLTextAreaElement>('.stage-bp-card textarea')]
     .filter(node => node.scrollHeight > node.clientHeight + 1).map(node => node.id)
@@ -2050,7 +2139,7 @@ describe('单章蓝图的字段直接可读（#702）', () => {
     await expect.element(page.getByRole('region', { name: '第 1 章蓝图' })).toBeVisible()
     const editNotes = document.querySelector<HTMLButtonElement>('button[aria-label="编辑章节要点"]')
     if (editNotes) await act(async () => editNotes.click())
-    expect(document.querySelectorAll('.stage-bp-card textarea')).toHaveLength(5)
+    expect(document.querySelectorAll('.stage-bp-card textarea')).toHaveLength(8)
     expect(innerScrolls()).toEqual([])
     const conflict = page.getByRole('textbox', { name: '冲突与转折' }).element().getBoundingClientRect()
     const hook = page.getByRole('textbox', { name: '悬念钩子' }).element().getBoundingClientRect()

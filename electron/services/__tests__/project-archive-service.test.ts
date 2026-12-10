@@ -1579,7 +1579,7 @@ describe('portable project export service', () => {
       originProjectId: f.projectId,
       snapshotGeneration: 'generation-test-1',
       requiresRuntimeFreezeGuard: true,
-      sourceEvidence: { schemaVersion: 12, tableCount: 55, fieldCount: 521 },
+      sourceEvidence: { schemaVersion: 13, tableCount: 55, fieldCount: 525 },
     })
     expect(contextCalls).toEqual(['lease-current', 'lease-current', 'lease-current'])
     expect(fs.readFileSync(f.databasePath)).toEqual(before)
@@ -1606,7 +1606,7 @@ describe('portable project export service', () => {
     })
     const portable = new Database(path.join(unpacked.stagingPath, 'project.db'), { readonly: true })
     try {
-      expect(portable.pragma('user_version', { simple: true })).toBe(12)
+      expect(portable.pragma('user_version', { simple: true })).toBe(13)
       expect(portable.prepare('SELECT COUNT(*) FROM review_cycle_merges').pluck().get()).toBe(0)
       expect(portable.prepare('SELECT body FROM contents WHERE id=1').pluck().get()).toBe(seeded.body)
       expect(portable.prepare('SELECT relation FROM character_relationships').pluck().get()).toBe('盟友')
@@ -1639,20 +1639,47 @@ describe('portable project export service', () => {
     const before = fs.readFileSync(f.databasePath)
 
     const receipt = await exportPortableProject(input(f))
-    expect(receipt.sourceEvidence).toMatchObject({ schemaVersion: 12, tableCount: 55, fieldCount: 522 })
+    expect(receipt.sourceEvidence).toMatchObject({ schemaVersion: 13, tableCount: 55, fieldCount: 526 })
     const targetProjectRoot = path.join(f.base, 'restored-donor')
     await restorePortableProject({ archivePath: f.target, targetProjectRoot })
 
     const restoredStorage = path.join(targetProjectRoot, '.ai-novel')
     const restored = new Database(path.join(restoredStorage, 'project.db'), { readonly: true })
     try {
-      expect(restored.pragma('user_version', { simple: true })).toBe(12)
+      expect(restored.pragma('user_version', { simple: true })).toBe(13)
       expect(restored.prepare('SELECT avatar FROM characters').pluck().all()).toEqual(['', ''])
       expect(restored.prepare('SELECT body FROM contents WHERE id=1').pluck().get()).toBe(seeded.body)
       const avatarPath = restored.prepare('SELECT relative_path FROM character_avatar_assets').pluck().get() as string
       expect(fs.readFileSync(path.join(restoredStorage, avatarPath))).toEqual(seeded.avatar)
     } finally { restored.close() }
     expect(fs.readFileSync(f.databasePath)).toEqual(before)
+  })
+
+  it('restores the four chapter bridge fields of blueprints and recovery sources exactly', async () => {
+    const f = fixture()
+    seedProject(f)
+    const bridge = { startState: '林舟刚逃出地牢', endState: '两人在渡口会合', mustAvoid: '不要揭示苏晚的身份', povCharacter: '林澈' }
+    const db = new Database(f.databasePath)
+    try {
+      db.prepare(`INSERT INTO blueprints(chapter_number,title,start_state,end_state,must_avoid,pov_character) VALUES(2,'第二章',?,?,?,?)`)
+        .run(bridge.startState, bridge.endState, bridge.mustAvoid, bridge.povCharacter)
+      const sourceSnapshot = JSON.stringify({
+        chapterNumber: 2, title: '第二章', role: '推进', purpose: '追踪', keyEvents: '发现线索', characters: ['林澈'], ...bridge,
+      })
+      db.prepare("UPDATE recovery_candidates SET source_snapshot=?, source_hash=? WHERE candidate_id='candidate-1'").run(sourceSnapshot, hash(sourceSnapshot))
+    } finally { db.close() }
+
+    await exportPortableProject(input(f))
+    const targetProjectRoot = path.join(f.base, 'restored-bridge')
+    await restorePortableProject({ archivePath: f.target, targetProjectRoot })
+
+    const restored = new Database(path.join(targetProjectRoot, '.ai-novel', 'project.db'), { readonly: true })
+    try {
+      expect(restored.prepare('SELECT start_state,end_state,must_avoid,pov_character FROM blueprints WHERE chapter_number=2').get())
+        .toEqual({ start_state: bridge.startState, end_state: bridge.endState, must_avoid: bridge.mustAvoid, pov_character: bridge.povCharacter })
+      expect(JSON.parse(restored.prepare("SELECT source_snapshot FROM recovery_candidates WHERE candidate_id='candidate-1'").pluck().get() as string))
+        .toMatchObject(bridge)
+    } finally { restored.close() }
   })
 
   it('never carries X values, secretRef, raw sensitive receipts or their digests while preserving author path-like text bytes', async () => {

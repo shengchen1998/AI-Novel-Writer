@@ -495,7 +495,7 @@ export const CHAPTER_SCENARIOS = {
     assert.ok(JSON.stringify(revision.messages).includes(note), '人工意见进入了修稿输入')
   } },
 
-  'chapter-merge': { model: true, setup: seed(), run: async context => {
+  'chapter-merge': { model: true, setup: async context => { await trackOpenedSession(context.app); await seed()(context) }, run: async context => {
     const { page } = context
     await chapterView.open(page, 4)
     await reviewAndRevise(page)
@@ -512,10 +512,11 @@ export const CHAPTER_SCENARIOS = {
     context.manual = hunks > 1 ? manual : null
     await assertContrast(page, CONTRAST.merge, '合并视图')
     return { hunks, chosen: context.chosen }
-  }, after: async ({ page, chosen, manual }) => {
+  }, after: async context => {
+    const { page, chosen, manual } = context
     await chapterView.merge(page).getByRole('button', { name: '完成合并' }).click()
     await chapterView.view(page).getByRole('button', { name: '定稿', exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
-    const merged = (await chapterView.prose(page).innerText()).replace(/\s+/g, '')
+    const merged = (await chapterView.savedDraft(context, await uiSession(context.app), 4)).content.replace(/\s+/g, '')
     for (const text of chosen) assert.ok(merged.includes(text.replace(/\s+/g, '')), `合并结果含选中的「${text.slice(0, 12)}」`)
     if (manual) assert.ok(merged.includes(manual), '合并结果含手动编辑的文字')
   } },

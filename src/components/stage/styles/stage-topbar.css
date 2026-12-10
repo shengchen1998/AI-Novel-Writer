@@ -14,6 +14,10 @@
   -webkit-app-region: no-drag;
 }
 
+.stage-topbar > .pi-btn--icon {
+  flex: none;
+}
+
 .stage-brand {
   width: 22px;
   height: 22px;
@@ -176,6 +180,11 @@
   text-overflow: ellipsis;
 }
 
+.stage-capsule-cue {
+  flex: none;
+  margin-left: -4px;
+}
+
 .stage-capsule-value {
   font-weight: 600;
   color: var(--ink);
@@ -245,4 +254,155 @@
   color: var(--ink-2);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.stage-topbar > .pi-anchor:has(> .stage-goal) {
+  flex: none;
+  max-width: none;
+}
+
+.stage-topbar .stage-goal {
+  flex: none;
+  height: 28px;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font: 400 12px/1 var(--font-ui);
+  color: var(--ink-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.stage-topbar .stage-goal > .stage-ring {
+  width: 18px;
+  height: 18px;
+}
+
+.stage-topbar .stage-goal:hover,
+.stage-topbar .stage-goal[aria-expanded='true'] {
+  background: var(--sunken);
+  color: var(--ink);
+}
+
+.stage-goal-setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: var(--fs-12);
+  color: var(--ink-2);
+}
+
+.stage-goal-setting .pi-input {
+  width: 96px;
+}
+
+.stage-goal-setting em {
+  flex-basis: 100%;
+  font-style: normal;
+  color: var(--ink-3);
+}
+
+.stage-goal-setting em[role="alert"] {
+  color: var(--danger);
+}
+
+.stage-goal-empty,
+.stage-goal-note {
+  margin: 0;
+  font-size: var(--fs-12);
+  color: var(--ink-3);
+}
+
+.stage-goal-note {
+  font-size: var(--fs-11);
+}
+
+.stage-goal-days {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stage-goal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: var(--fs-11);
+  color: var(--ink-3);
+}
+
+.stage-goal-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.stage-goal-legend span::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.stage-goal-legend [data-side='author']::before,
+.stage-goal-bar [data-side='author'] {
+  background: var(--accent);
+}
+
+.stage-goal-legend [data-side='ai']::before,
+.stage-goal-bar [data-side='ai'] {
+  background: var(--ink-4);
+}
+
+.stage-goal-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.stage-goal-row {
+  display: grid;
+  grid-template-columns: 44px 1fr 56px;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-12);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.stage-goal-row[aria-current='date'] {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.stage-goal-bar {
+  height: 6px;
+  display: flex;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--track);
+}
+
+.stage-goal-count {
+  text-align: right;
+}
+
+@media (min-width: 1024px) {
+  .stage-topbar-center {
+    min-width: 170px;
+  }
+}
+
+@media (max-width: 1280px) {
+  .stage-goal-word {
+    display: none;
+  }
+
+  .stage-capsule {
+    max-width: 200px;
+  }
 }

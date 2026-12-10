@@ -19,6 +19,7 @@ import { registerFinalizationController } from './controllers/finalization-contr
 import { registerChapterLifecycleController } from './controllers/chapter-lifecycle-controller'
 import { registerExternalFileGrantController } from './controllers/external-file-grant-controller'
 import { registerAppDataController } from './controllers/app-data-controller'
+import { registerWritingStatsController } from './controllers/writing-stats-controller'
 import { registerCharacterAvatarController } from './controllers/character-avatar-controller'
 import { CharacterAssetService } from './services/character-asset-service'
 import { projectAccess } from './services/project-access'
@@ -34,6 +35,7 @@ export function registerIPCHandlers() {
   registerModelProviderResourceController()
   registerConfigController()
   registerAppDataController()
+  registerWritingStatsController()
   const cloudProjectBindings = new CloudProjectBindingStore()
   registerProjectController({
     removeDeletedProjectBinding: projectId => { cloudProjectBindings.removeDeletedProject(projectId) },

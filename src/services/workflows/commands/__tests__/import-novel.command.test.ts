@@ -566,6 +566,8 @@ describe('InferBlueprintsPerChapterCommand', () => {
             characters: ['主角'],
             relationships: [],
             suspenseHook: '门外有人',
+            endState: '主角推门出去',
+            mustAvoid: '不要写门外是谁',
           }],
         }), undefined, 'stop')
         return 'import-blueprint-request'
@@ -582,6 +584,11 @@ describe('InferBlueprintsPerChapterCommand', () => {
     expect(generationPrompt).toContain('relationships 必须是数组')
     expect(generationPrompt).toContain('每项必须含非空 from、to、relation')
     expect(generationPrompt).not.toContain('relationshipHints（无关系时为空数组）')
+    expect(generationPrompt).not.toContain('章节衔接字段')
+    const [imported] = (invoke.mock.calls.find(([channel]) => channel === 'db:blueprint-commit-range')?.[1] as { blueprints: Record<string, unknown>[] }).blueprints
+    expect(imported).toMatchObject({ chapterNumber: 1, suspenseHook: '门外有人' })
+    expect(imported).not.toHaveProperty('endState')
+    expect(imported).not.toHaveProperty('mustAvoid')
     expect(invoke.mock.calls.map(([channel]) => channel)).toContain('db:blueprint-character-sync-complete')
     expect(invoke.mock.calls.map(([channel]) => channel)).toContain('character-proposal:stage')
     expect(invoke.mock.calls.map(([channel]) => channel)).not.toContain('db:character-roster-commit')

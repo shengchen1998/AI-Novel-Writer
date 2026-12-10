@@ -27,11 +27,13 @@ const failed = (phase: GenerationTransportDiagnostics['phase'], fields: Partial<
 const PROXY_UNREACHABLE = failed('request', { errorName: 'TypeError', errorCode: 'PROXY_UNREACHABLE', causeCode: 'ECONNREFUSED' })
 const PROXY_TEXT = { 'zh-CN': '连不上「网络代理」里设置的代理。请检查「主机地址」和「端口」，打开代理软件，或关掉「启用代理」。', 'en-US': 'Could not reach the proxy set in Network proxy. Check the Host and Port, start your proxy app, or turn off Use a proxy.' }
 
+const TIMED_OUT_TEXT = { 'zh-CN': '等模型服务回应超时。请确认服务正在运行，检查网络或「网络代理」设置后重试。', 'en-US': 'Timed out waiting for the model service. Make sure it is running, check your network or the Network proxy settings, then try again.' }
+
 const BY_DIAGNOSTICS: Array<[string, GenerationTransportDiagnostics, Record<Locale, string>]> = [
   ['读响应流超时', failed('stream', { causeCode: 'UND_ERR_BODY_TIMEOUT' }), { 'zh-CN': '读取响应流超时。上游为何停止响应尚未确认。', 'en-US': 'Reading the response stream timed out. Why the upstream stopped responding is not confirmed.' }],
-  ['等响应头超时', failed('response', { causeCode: 'UND_ERR_HEADERS_TIMEOUT' }), { 'zh-CN': '等待服务响应超时。具体原因尚未确认。', 'en-US': 'Waiting for the service timed out. The underlying cause is not confirmed.' }],
-  ['连接超时', failed('request', { causeCode: 'UND_ERR_CONNECT_TIMEOUT' }), { 'zh-CN': '等待服务响应超时。具体原因尚未确认。', 'en-US': 'Waiting for the service timed out. The underlying cause is not confirmed.' }],
-  ['ETIMEDOUT', failed('request', { errorCode: 'ETIMEDOUT' }), { 'zh-CN': '等待服务响应超时。具体原因尚未确认。', 'en-US': 'Waiting for the service timed out. The underlying cause is not confirmed.' }],
+  ['等响应头超时', failed('response', { causeCode: 'UND_ERR_HEADERS_TIMEOUT' }), TIMED_OUT_TEXT],
+  ['连接超时', failed('request', { causeCode: 'UND_ERR_CONNECT_TIMEOUT' }), TIMED_OUT_TEXT],
+  ['ETIMEDOUT', failed('request', { errorCode: 'ETIMEDOUT' }), TIMED_OUT_TEXT],
   ['流未完整', failed('stream', { errorCode: 'STREAM_INCOMPLETE' }), { 'zh-CN': '响应流在完整报告返回前结束。具体原因尚未确认。', 'en-US': 'The response stream ended before a complete report arrived. The underlying cause is not confirmed.' }],
   ['流无效', failed('stream', { errorCode: 'STREAM_INVALID' }), { 'zh-CN': '服务响应缺少有效的生成数据。', 'en-US': 'The service response did not contain valid generation data.' }],
   ['响应体缺失', failed('response', { errorCode: 'RESPONSE_BODY_MISSING' }), { 'zh-CN': '服务响应缺少有效的生成数据。', 'en-US': 'The service response did not contain valid generation data.' }],
@@ -102,7 +104,7 @@ async function reviewFailureReason(code: ReceiptCode, diagnostics: GenerationTra
   return runFailure(reviewed, shown(locale)).presentation.reason
 }
 
-describe('审稿运行因模型连接失败时的失败提示与 master 逐字相同', () => {
+describe('审稿运行因模型连接失败时的失败提示', () => {
   it.each(CASES)('%s，%s，%s', async (code, _name, locale, diagnostics, expected) => {
     expect(await reviewFailureReason(code, diagnostics, locale)).toBe(expected)
   })

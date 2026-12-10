@@ -242,7 +242,7 @@ function ArchFileViewerSession({
         if (!submission) {
           const committedRange = { from: progress.range.from, to: Number(authorEndRef.current) }
           let synopsis = md.trimEnd()
-          if (!validPlotOutlineAuthorPrefix(synopsis, progress, committedRange)) synopsis = withPlotOutlineCoverageNote(synopsis, committedRange.to, progress.sourceExpected)
+          if (!validPlotOutlineAuthorPrefix(synopsis, progress, committedRange)) synopsis = withPlotOutlineCoverageNote(synopsis, committedRange.to, progress, tab.planningRecovery?.plotOutline)
           if (!validPlotOutlineAuthorPrefix(synopsis, progress, committedRange)) throw authorError(currentInterfaceLocale(), { note: note('请保留连续完整章节，并移除所选保存终点之后的未完成内容。原有范围外内容和文末的分批说明须保持不变。', 'Keep complete consecutive chapters and remove incomplete content after the selected ending chapter. Preserve the original content outside this range and the batch note at the end.', '連続した完全な章を残し、選んだ保存終点より後の未完成の内容を削除してください。元の範囲外の内容と末尾の分割生成メモは変えないでください。') })
           submission = {
             ...submittedSnapshot, status: 'pending', channel: 'db:project-core-synopsis-commit',

@@ -24,6 +24,7 @@ async function renderChineseCard(notesUpdatedAt: string) {
     <BlueprintCard
       blueprint={{ chapterNumber: 3, title: '雾钟', role: '发展', purpose: '', keyEvents: '', characters: [], suspenseHook: '', userGuidance: '',
         notes: '林岚发现钟声提前一刻。', notesUpdatedAt }}
+      previous={undefined}
       row={undefined}
       saving={false}
       onField={ignore}

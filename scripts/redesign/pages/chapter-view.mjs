@@ -13,6 +13,12 @@ export const hint = page => view(page).locator('.stage-ch-hint')
 
 export const primary = page => view(page).locator('.stage-ch-actions .pi-btn--primary').first()
 
+export async function savedDraft({ page, invoke }, session, chapterNumber) {
+  const latest = await invoke(page, 'db:draft-get-latest', chapterNumber, session.projectPath, session)
+  if (!latest) throw new Error(`第 ${chapterNumber} 章没有已存草稿`)
+  return invoke(page, 'db:draft-get-full', latest.id, session.projectPath, session)
+}
+
 export async function open(page, chapterNumber) {
   await stage.chapterButton(page, chapterNumber).click()
   await view(page).waitFor({ state: 'visible' })

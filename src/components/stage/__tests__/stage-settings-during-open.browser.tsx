@@ -76,6 +76,7 @@ beforeEach(async () => {
   const opened = new Promise<void>(resolve => { finishOpen = resolve })
   invoke = vi.fn(async (channel: string, ...args: unknown[]) => {
     if (channel === 'config:get') return {}
+    if (channel === 'writing-stats:read') return { today: '2026-12-10', recent: [] }
     if (channel === 'project:open') {
       const [target, requestToken] = args as [string, string]
       await opened

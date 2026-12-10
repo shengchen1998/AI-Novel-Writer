@@ -7,6 +7,7 @@ import { ipc } from '../ipc-client'
 import { guardChapterWriting, guardStop } from '../workflow-guards'
 import type { ChapterInfo } from './chapter-workflow'
 import type { ChapterBlueprint } from './directory-workflow'
+import { filledBlueprintBridge } from '../../shared/blueprint-bridge-fields'
 import { GenerateDraftCommand } from './commands/generate-draft.command'
 import type { SelectedCandidateDraft } from './chapter-materials'
 import { FinalizeChapterCommand, RunFinalizePostProcessCommand } from './commands/finalize-chapter.command'
@@ -81,6 +82,7 @@ function toChapterInfo(
     suspenseHook: blueprint.suspenseHook || '',
     userGuidance: blueprint.userGuidance || '',
     wordsTarget: chapterWordsTarget,
+    ...filledBlueprintBridge(blueprint),
   }
 }
 

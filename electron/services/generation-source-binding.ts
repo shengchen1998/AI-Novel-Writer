@@ -37,6 +37,7 @@ import { captureLegacyRosterGenerationContext, legacyRosterGenerationTask } from
 import { readPortableCurrentAuthority } from './portable-current-authority';
 import { currentCharacterProjection } from './current-character-projection';
 import { plotOutlinePolicy, plotOutlineExpected, plotOutlineConfirmedPrefix, type PlotOutlineSource } from '../../src/shared/plot-outline-contract';
+import { BLUEPRINT_BRIDGE_FIELDS } from '../../src/shared/blueprint-bridge-fields';
 export type SafeGenerationModelReceipt = Omit<ModelExecutionLeaseReceipt, 'leaseId' | 'createdAt' | 'expiresAt'>;
 export interface GenerationSourceBindingInput {
     plotOutlineSource?: PlotOutlineSource;
@@ -155,9 +156,13 @@ function readFile(root: string, relative: string, optional = false): Buffer | nu
     return fs.readFileSync(absolute);
 }
 function without(row: Record<string, unknown>, excluded: readonly string[]): Record<string, unknown> { return Object.fromEntries(Object.entries(row).filter(([key]) => !excluded.includes(key))); }
+const BRIDGE_COLUMNS: readonly string[] = BLUEPRINT_BRIDGE_FIELDS.map(({ column }) => column);
+function blueprintSource(row: Record<string, unknown>, excluded: readonly string[]): Record<string, unknown> {
+    return without(row, [...excluded, ...BRIDGE_COLUMNS.filter(column => row[column] === '')]);
+}
 function planningBlueprintText(db: Database.Database, chapter: number): string {
     const row = db.prepare('SELECT * FROM blueprints WHERE chapter_number=?').get(chapter) as Record<string, unknown> | undefined;
-    return stable(row ? without(row, ['created_at', 'updated_at', 'notes', 'notes_updated_at']) : null);
+    return stable(row ? blueprintSource(row, ['created_at', 'updated_at', 'notes', 'notes_updated_at']) : null);
 }
 export function planningBlueprintSourceHash(db: Database.Database, chapter: number): string {
     return hash(planningBlueprintText(db, chapter));
@@ -392,7 +397,7 @@ export function buildGenerationSourceBinding(deps: GenerationSourceBindingDepend
         }
         if (agentInput) {
             const blueprints = deps.db.prepare('SELECT * FROM blueprints ORDER BY chapter_number').all() as Record<string, unknown>[];
-            add('agent-blueprints:all', 0, stable(blueprints.map(row => without(row, ['created_at', 'updated_at', 'notes_updated_at']))), 'unconfirmed-continuity', 'actual author plans guarded across Agent tool confirmations');
+            add('agent-blueprints:all', 0, stable(blueprints.map(row => blueprintSource(row, ['created_at', 'updated_at', 'notes_updated_at']))), 'unconfirmed-continuity', 'actual author plans guarded across Agent tool confirmations');
         }
         if (reviewMaterials)
             add('review-revision-context', 0, JSON.stringify(reviewMaterials.frozen), 'author-constraint', 'main-verified frozen manuscript, author decisions and review material');
@@ -416,7 +421,7 @@ export function buildGenerationSourceBinding(deps: GenerationSourceBindingDepend
             const row = deps.db.prepare('SELECT * FROM blueprints WHERE chapter_number=?').get(input.chapterNumber) as Record<string, unknown> | undefined;
             if (!row && !input.reviewRevisionContext && !input.finalizationGenerationSlot)
                 fail('GENERATION_CHAPTER_MISSING');
-            brief = row ? without(row, ['created_at', 'updated_at', 'notes', 'notes_updated_at']) : null;
+            brief = row ? blueprintSource(row, ['created_at', 'updated_at', 'notes', 'notes_updated_at']) : null;
             add(`blueprint:${input.chapterNumber}`, 0, stable(brief), 'author-constraint', 'selected chapter brief');
         }
         for (const chapter of blueprintChapters) {

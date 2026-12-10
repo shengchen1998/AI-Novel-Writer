@@ -34,6 +34,7 @@ import { withKnowledgeSourceGate } from '../services/knowledge-source-gate'
 import { KnowledgeBaseUnavailableError, knowledgeBaseLoader } from '../services/knowledge-base-loader'
 import { getEmbeddingConfig, getRerankConfig } from './kb-controller'
 import { handle } from '../ipc/handle'
+import { recordWriting } from '../services/writing-stats-ledger'
 
 type Owner = ReturnType<typeof createMainGenerationOwner>
 type OwnerChannels = LegacyRosterGenerationChannels & GraphGenerationChannels & GenerationOwnerChannels & CharacterProposalChannels & FinalizedCharacterGenerationChannels & ReviewRevisionGenerationInvokeChannels & ImportGenerationChannels & EditorInlineGenerationChannels & FinalizationGenerationChannels
@@ -286,9 +287,11 @@ export function registerGenerationController(options: {
   })
   register('generation:read', 1, (owner, handle) => owner.read(handle))
   register('generation:compose-visible', 4, (owner, handle, ids, hash, algorithm) => owner.composeVisible(handle, ids, hash, algorithm))
-  register('generation:commit-draft', 1, (owner, request) => {
+  register('generation:commit-draft', 1, async (owner, request) => {
     const context = readActionContext(owner, request.handle)
-    return guardKnowledge(owner, context.draftSave.kind === 'current' ? undefined : context.knowledgeSnapshot, () => owner.commitDraft(request))
+    const receipt = await guardKnowledge(owner, context.draftSave.kind === 'current' ? undefined : context.knowledgeSnapshot, () => owner.commitDraft(request))
+    if (context.draftSave.kind === 'absent') recordWriting({ kind: 'ai-draft', key: `${request.handle.projectId}:run:${request.handle.runId}`, content: receipt.content })
+    return receipt
   })
   register('generation:read-context', 1, (owner, request) => owner.readContext(request.handle))
   register('generation:begin-batch', 1, (owner, request) => owner.beginBatch(request))

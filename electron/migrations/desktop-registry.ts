@@ -11,6 +11,7 @@ import { applyM08ContinuityFoundation, createM08Migration } from './m08-continui
 import { applyM09AnnotationHistory, createM09Migration } from './m09-annotation-history'
 import { applyM10AiSources, createM10Migration } from './m10-ai-sources'
 import { createM11Migration } from './m11-review-proof-v2'
+import { applyM12BlueprintBridge, createM12Migration } from './m12-blueprint-bridge'
 import { createM00Migration } from './m00-baseline'
 import { initializeLegacyBaselineSchema, applyBaselineTables } from './baseline-schema'
 import { ensureBaselineBlueprintTables } from './baseline-blueprint-schema'
@@ -18,7 +19,7 @@ import { acceptedReviewCycleFailures, SqliteSchemaAdapter, sqliteSchemaFingerpri
 
 const require = createRequire(import.meta.url)
 const Database = require('better-sqlite3') as typeof import('better-sqlite3')
-export const CURRENT_DESKTOP_SCHEMA_VERSION = 12
+export const CURRENT_DESKTOP_SCHEMA_VERSION = 13
 let installed: MigrationRegistry | undefined
 
 function installKnownDonorAvatarColumn(db: import('better-sqlite3').Database): void {
@@ -103,11 +104,16 @@ export function getDesktopMigrationRegistry(): MigrationRegistry {
     const m11 = createM11Migration({
       verifyKnownSchema: db => aiSourceFingerprints.has(sqliteSchemaFingerprint(native(db)))
         && verifyM02CharacterIdentity(native(db)) && reviewCycles(db) && verifyM07ChapterRecycle(native(db)) })
-    installed = createMigrationRegistry([m00, m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11], [
+    for (const db of references) db.transaction(() => applyM12BlueprintBridge(db))()
+    const bridgeSchemas = schemas(13), bridgeFingerprints = new Set(bridgeSchemas.map(item => item.fingerprint))
+    const m12 = createM12Migration({ database: native,
+      verifyKnownSchema: db => bridgeFingerprints.has(sqliteSchemaFingerprint(native(db)))
+        && verifyM02CharacterIdentity(native(db)) && reviewCycles(db) && verifyM07ChapterRecycle(native(db)) })
+    installed = createMigrationRegistry([m00, m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, m12], [
       ...sourceSchemas, ...baselineSchemas.map(schema => ({ ...schema, version: 0 })),
       ...baselineSchemas, ...generationSchemas, ...identitySchemas,
       ...reviewCycleSchemas, ...importEffectSchemas, ...characterAssetSchemas, ...mergeSnapshotSchemas, ...recycleSchemas,
-      ...continuitySchemas, ...annotationSchemas, ...aiSourceSchemas, ...proofV2Schemas,
+      ...continuitySchemas, ...annotationSchemas, ...aiSourceSchemas, ...proofV2Schemas, ...bridgeSchemas,
     ])
     return installed
   } finally { reference.close(); donor.close() }

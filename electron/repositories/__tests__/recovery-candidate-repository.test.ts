@@ -311,3 +311,31 @@ describe('RecoveryCandidateRepository project-local seam', () => {
     expect(displayedErrorMessage(shown('en-US'), String(failure))).toBe('This recovered draft was already handled (used or discarded). Refresh to see the current state.')
   })
 })
+
+describe('RecoveryCandidateRepository chapter bridge fields', () => {
+  const bridge = { startState: '林岚刚登上列车', endState: '列车冲出隧道', mustAvoid: '不要让司机现身', povCharacter: '林岚' }
+  const record = (recordedSource: typeof source & Partial<typeof bridge>, runId: string) => RecoveryCandidateRepository.record({
+    runId, stepId: 'generate-draft', projectId: 'project-recovery', chapterNumber: 3, chapterTitle: source.title,
+    source: recordedSource, sourceDraft: null, visibleText: '候选正文', failureCode: 'NETWORK_ERROR', failureReason: 'bridge',
+  })
+
+  it('keeps the filled fields in the frozen source, and an edit to one of them makes the candidate stale', () => {
+    BlueprintRepository.upsert({ ...source, ...bridge, notes: '', notesUpdatedAt: '' })
+    const recorded = record({ ...source, ...bridge }, 'run-bridge')
+    const db = getProjectDb()!
+    expect(JSON.parse(db.prepare('SELECT source_snapshot FROM recovery_candidates WHERE candidate_id=?').pluck().get(recorded.candidateId) as string))
+      .toMatchObject(bridge)
+    expect(recorded.sourceCurrent).toBe(true)
+
+    BlueprintRepository.upsert({ ...source, ...bridge, endState: '列车停在隧道里', notes: '', notesUpdatedAt: '' })
+    expect(RecoveryCandidateRepository.listPending()[0]?.sourceCurrent).toBe(false)
+  })
+
+  it('a candidate saved before the upgrade stays current while the chapter leaves the fields empty', () => {
+    const old = record(source, 'run-before-upgrade')
+    const db = getProjectDb()!
+    expect(Object.keys(JSON.parse(db.prepare('SELECT source_snapshot FROM recovery_candidates WHERE candidate_id=?').pluck().get(old.candidateId) as string)))
+      .toEqual(['chapterNumber', 'title', 'role', 'purpose', 'keyEvents', 'characters', 'suspenseHook', 'userGuidance'])
+    expect(RecoveryCandidateRepository.listPending()[0]?.sourceCurrent).toBe(true)
+  })
+})

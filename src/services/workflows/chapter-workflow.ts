@@ -17,10 +17,11 @@ import type { Locale } from '../../i18n/types'
 import { currentInterfaceLocale, useLocaleStore } from '../../stores/locale-store'
 import { FINALIZE_POST_PROCESS_KEY } from './stage-notice'
 import { postProcessStepName } from '../../shared/run-step-names'
+import type { BlueprintBridge } from '../../shared/blueprint-bridge-fields'
 
 export type { DraftStatus }
 
-export interface ChapterInfo {
+export interface ChapterInfo extends BlueprintBridge {
   projectPath: string
   chapterNumber: number
   title: string

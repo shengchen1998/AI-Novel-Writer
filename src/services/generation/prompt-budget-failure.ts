@@ -152,7 +152,7 @@ export function reviewTransportNote(diagnostics: GenerationTransportDiagnostics 
   if (diagnostics.errorCode === 'PROXY_UNREACHABLE') return catalogNote('error.proxyUnreachable')
   const code = diagnostics.causeCode ?? diagnostics.errorCode ?? ''
   if (code === 'UND_ERR_BODY_TIMEOUT') return note('读取响应流超时。上游为何停止响应尚未确认。', 'Reading the response stream timed out. Why the upstream stopped responding is not confirmed.', '応答の読み取りがタイムアウトしました。サービスからの応答が途絶えた原因は不明です。')
-  if (TIMED_OUT.has(code)) return note('等待服务响应超时。具体原因尚未确认。', 'Waiting for the service timed out. The underlying cause is not confirmed.', 'サービスからの応答を待つ間にタイムアウトしました。原因は不明です。')
+  if (TIMED_OUT.has(code)) return note('等模型服务回应超时。请确认服务正在运行，检查网络或「网络代理」设置后重试。', 'Timed out waiting for the model service. Make sure it is running, check your network or the Network proxy settings, then try again.', 'モデルサービスの応答待ちがタイムアウトしました。サービスが起動しているか確認し、ネットワークまたは「ネットワークプロキシ」の設定を見直してから、もう一度お試しください。')
   if (code === 'STREAM_INCOMPLETE') return note('响应流在完整报告返回前结束。具体原因尚未确认。', 'The response stream ended before a complete report arrived. The underlying cause is not confirmed.', 'レポートの受信が完了する前に応答が途切れました。原因は不明です。')
   if (code === 'STREAM_INVALID' || code === 'RESPONSE_BODY_MISSING') return note('服务响应缺少有效的生成数据。', 'The service response did not contain valid generation data.', 'サービスの応答に有効な生成データがありません。')
   if (INTERRUPTED.has(code)) return note('响应连接中断。具体原因尚未确认。', 'The response connection was interrupted. The underlying cause is not confirmed.', '応答の受信中に接続が切れました。原因は不明です。')

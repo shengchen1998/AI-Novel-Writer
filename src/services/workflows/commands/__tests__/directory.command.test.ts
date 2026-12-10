@@ -39,6 +39,10 @@ type Blueprint = {
   notes: string
   notesUpdatedAt: string
   relationshipHints: unknown
+  startState?: string
+  endState?: string
+  mustAvoid?: string
+  povCharacter?: string
 }
 
 const projectSnapshot = {
@@ -209,6 +213,7 @@ function stubIpcInvoke(handler: (channel: string, ...args: unknown[]) => unknown
 
 function successfulCommitHandler(overrides: {
   snapshot?: readonly Blueprint[]
+  stored?: readonly Blueprint[]
   other?: (channel: string, ...args: unknown[]) => unknown
 } = {}) {
   const syncOperations = new Map<string, Record<string, unknown>>()
@@ -283,6 +288,7 @@ function successfulCommitHandler(overrides: {
       syncOperations.set(operationId, completed)
       return { success: true, operation: completed }
     }
+    if (channel === 'db:blueprint-get-all') return [...(overrides.stored ?? [])]
     return overrides.other?.(channel, ...args) ?? { success: true }
   }
 }
@@ -698,6 +704,114 @@ describe('GenerateDirectoryCommand', () => {
         endChapter: 3,
         blueprints: [{ chapterNumber: 2 }, { chapterNumber: 3 }],
       })
+  })
+
+  it('AI 一次生成多章时产出衔接字段，下一批拿到上一章的终点和作者已填的内容，提交带上 AI 写的值', async () => {
+    const invoke = stubIpcInvoke(successfulCommitHandler({ stored: [blueprint(6, { mustAvoid: '作者：本章不揭示信的来历' })] }))
+    const prompts: string[] = []
+    const session = generationSession(async task => {
+      prompts.push(task.messages.find(message => message.role === 'user')?.content ?? '')
+      const [from, to] = taskRange(task)
+      const chapters = Array.from({ length: to - from + 1 }, (_, index) => from + index)
+      return directoryOutcome(JSON.stringify({ blueprints: chapters.map(chapter => ({
+        ...modelBlueprint(chapter),
+        ...(chapter > 1 ? { startState: `第${chapter - 1}章结尾：主角站在第${chapter}座桥头` } : {}),
+        endState: `第${chapter}章结尾：主角站在第${chapter + 1}座桥头`,
+        mustAvoid: [`第${chapter}章不写反派`],
+        povCharacter: '主角',
+      })) }), prompts.length, 'stop')
+    })
+    const context = workflowContext()
+    const command = new GenerateDirectoryCommand(
+      { mode: 'full', count: 7 },
+      { ...projectSnapshot, novelConfig: { ...projectSnapshot.novelConfig, totalChapters: 7 } },
+      { createRuntime: vi.fn(async () => testRuntime(session)) },
+    )
+
+    await command.execute({ step: {}, context, callbacks: stepCallbacks() })
+
+    expect(prompts).toHaveLength(2)
+    for (const prompt of prompts) expect(prompt).toContain('【章节衔接字段】')
+    expect(prompts[0]).not.toContain('已经定下的衔接内容')
+    expect(prompts[1]).toContain(JSON.stringify([
+      { chapterNumber: 5, endState: '第5章结尾：主角站在第6座桥头' },
+      { chapterNumber: 6, mustAvoid: '作者：本章不揭示信的来历' },
+    ]))
+    const committed = (invoke.mock.calls.find(([channel]) => channel === 'db:blueprint-commit-range')?.[1] as { blueprints: Blueprint[] }).blueprints
+    expect(committed.map(item => item.chapterNumber)).toEqual([1, 2, 3, 4, 5, 6, 7])
+    for (const [index, item] of committed.entries()) {
+      expect(item).toMatchObject({ endState: `第${item.chapterNumber}章结尾：主角站在第${item.chapterNumber + 1}座桥头`, mustAvoid: item.chapterNumber === 6 ? '作者：本章不揭示信的来历' : `第${item.chapterNumber}章不写反派`, povCharacter: '主角' })
+      if (index > 0) expect(item.startState).toBe(committed[index - 1]!.endState)
+    }
+  })
+
+  it('作者定下了下一章的起点时，生成本批最后一章的终点之前就交给模型', async () => {
+    stubIpcInvoke(successfulCommitHandler({ stored: [blueprint(6, { startState: '作者：第6章从渡口开场' })] }))
+    const prompts: string[] = []
+    const session = generationSession(async task => {
+      prompts.push(task.messages.find(message => message.role === 'user')?.content ?? '')
+      const [from, to] = taskRange(task)
+      return directoryOutcome(blueprintJson(Array.from({ length: to - from + 1 }, (_, index) => from + index)), prompts.length, 'stop')
+    })
+    const context = workflowContext()
+    const command = new GenerateDirectoryCommand(
+      { mode: 'full', count: 7 },
+      { ...projectSnapshot, novelConfig: { ...projectSnapshot.novelConfig, totalChapters: 7 } },
+      { createRuntime: vi.fn(async () => testRuntime(session)) },
+    )
+
+    await command.execute({ step: {}, context, callbacks: stepCallbacks() })
+
+    expect(prompts[0]).toContain(JSON.stringify([{ chapterNumber: 6, startState: '作者：第6章从渡口开场' }]))
+  })
+
+  it('生成第 1–5 章时把用到起点的第 6 章也交给运行作为生成来源', async () => {
+    stubIpcInvoke(successfulCommitHandler({ stored: [blueprint(6, { startState: '作者：第6章从渡口开场' })] }))
+    const session = generationSession(async task => {
+      const [from, to] = taskRange(task)
+      return directoryOutcome(blueprintJson(Array.from({ length: to - from + 1 }, (_, index) => from + index)), 1, 'stop')
+    })
+    const createRuntime = vi.fn(async () => testRuntime(session))
+    const command = new GenerateDirectoryCommand(
+      { mode: 'full', count: 5 },
+      { ...projectSnapshot, novelConfig: { ...projectSnapshot.novelConfig, totalChapters: 7 } },
+      { createRuntime },
+    )
+
+    await command.execute({ step: {}, context: workflowContext(), callbacks: stepCallbacks() })
+
+    expect(createRuntime).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      selection: expect.objectContaining({ selectedBlueprintChapterNumbers: [1, 2, 3, 4, 5, 6] }),
+    }))
+  })
+
+  it('模型收到的已定衔接值与提交里保留的值，都是生成开始时库里存的那一份', async () => {
+    const invoke = stubIpcInvoke(successfulCommitHandler({ stored: [
+      blueprint(6, { title: '旧的第六章', endState: '作者：第6章停在渡口', povCharacter: '林岚' }),
+      blueprint(7, { title: '旧的第七章' }),
+    ] }))
+    const prompts: string[] = []
+    const session = generationSession(async task => {
+      prompts.push(task.messages.find(message => message.role === 'user')?.content ?? '')
+      const [from, to] = taskRange(task)
+      return directoryOutcome(JSON.stringify({ blueprints: Array.from({ length: to - from + 1 }, (_, index) => ({
+        ...modelBlueprint(from + index),
+        endState: `AI：第${from + index}章的终点`,
+      })) }), prompts.length, 'stop')
+    })
+    const command = new GenerateDirectoryCommand(
+      { mode: 'full', count: 7 },
+      { ...projectSnapshot, novelConfig: { ...projectSnapshot.novelConfig, totalChapters: 7 } },
+      { createRuntime: vi.fn(async () => testRuntime(session)) },
+    )
+
+    await command.execute({ step: {}, context: workflowContext(), callbacks: stepCallbacks() })
+
+    expect(prompts[1]).toContain(JSON.stringify({ chapterNumber: 6, endState: '作者：第6章停在渡口', povCharacter: '林岚' }))
+    for (const prompt of prompts) expect(prompt).not.toMatch(/旧的第[六七]章/u)
+    const committed = (invoke.mock.calls.find(([channel]) => channel === 'db:blueprint-commit-range')?.[1] as { blueprints: Blueprint[] }).blueprints
+    expect(committed.find(item => item.chapterNumber === 6)).toMatchObject({ endState: '作者：第6章停在渡口', povCharacter: '林岚' })
+    expect(committed.find(item => item.chapterNumber === 7)).toMatchObject({ endState: 'AI：第7章的终点' })
   })
 
   it('commits only the validated prefix when a later five-item semantic batch fails', async () => {

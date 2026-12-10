@@ -235,6 +235,7 @@ export default function StageBlueprint({ projectKey, initialChapterNumber, selec
           {selected && (
             <BlueprintCard
               blueprint={selected}
+              previous={plan.blueprints.find(item => item.chapterNumber === selected.chapterNumber - 1)}
               row={rows.get(selected.chapterNumber)}
               saving={plan.saving}
               onField={plan.updateField}

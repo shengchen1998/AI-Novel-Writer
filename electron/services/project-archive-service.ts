@@ -47,6 +47,7 @@ import { SchemaMigrationError } from '../migrations/registry'
 import { admitWholeLedgerOfOpenProject } from '../database'
 import type { DamagedReviewCycle } from '../../src/shared/damaged-review-cycle'
 import { readReviewProof, reviewProofFields, sealReviewContext } from '../../src/shared/review-proof'
+import { BLUEPRINT_BRIDGE_FIELDS } from '../../src/shared/blueprint-bridge-fields'
 import {
   PORTABLE_TRANSFER_AUTHORITY_PATH,
   createPortableTransferAuthority,
@@ -56,6 +57,7 @@ import {
 const require = createRequire(import.meta.url)
 const BetterSqlite = require('better-sqlite3') as typeof import('better-sqlite3')
 const HASH = /^[a-f0-9]{64}$/u
+const BRIDGE_KEYS = BLUEPRINT_BRIDGE_FIELDS.map(({ key }) => key)
 const SAFE_ID = /^[\p{L}\p{N}._:@+-]{1,512}$/u
 const SAFE_CODE = /^[a-z][a-z0-9_.-]{0,63}$/u
 const PROVIDED_DISPOSITIONS = new Set<PortableEntryDisposition>([
@@ -435,7 +437,7 @@ function projectSourceDependencies(value: unknown): unknown[] {
 
 function projectRecoverySource(value: unknown): Record<string, unknown> {
   const source = object(parseJson(value), [
-    'chapterNumber', 'title', 'role', 'purpose', 'keyEvents', 'characters', 'suspenseHook', 'userGuidance',
+    'chapterNumber', 'title', 'role', 'purpose', 'keyEvents', 'characters', 'suspenseHook', 'userGuidance', ...BRIDGE_KEYS,
   ])
   if (!Array.isArray(source.characters) || source.characters.length > 10_000
     || source.characters.some(item => typeof item !== 'string')) fail('PORTABLE_UNSAFE_PROJECTION')
@@ -449,6 +451,7 @@ function projectRecoverySource(value: unknown): Record<string, unknown> {
   }
   if (source.suspenseHook !== undefined) projected.suspenseHook = safeString(source.suspenseHook)
   if (source.userGuidance !== undefined) projected.userGuidance = safeString(source.userGuidance)
+  for (const key of BRIDGE_KEYS) if (source[key] !== undefined) projected[key] = safeString(source[key])
   return projected
 }
 
@@ -590,9 +593,9 @@ function reviewV1Materials(context: Record<string, unknown>): void {
   if (context.predecessor !== undefined) reviewHistoryItem(context.predecessor)
   for (const value of reviewArray(context.blueprints)) {
     const blueprint = object(value, ['chapterNumber', 'title', 'role', 'purpose', 'keyEvents',
-      'characters', 'suspenseHook', 'userGuidance', 'notes'])
+      'characters', 'suspenseHook', 'userGuidance', ...BRIDGE_KEYS, 'notes'])
     reviewIntegerFields(blueprint, ['chapterNumber'])
-    reviewTextFields(blueprint, ['title', 'role', 'purpose', 'keyEvents', 'suspenseHook', 'userGuidance', 'notes'])
+    reviewTextFields(blueprint, ['title', 'role', 'purpose', 'keyEvents', 'suspenseHook', 'userGuidance', ...BRIDGE_KEYS, 'notes'])
     reviewArray(blueprint.characters).forEach(item => safeString(item))
   }
 }

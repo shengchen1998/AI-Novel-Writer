@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { GenerationOwnerChannels, BeginGenerationRequest } from '../../../src/shared/generation-owner-contract'
 import type { FinalizedCharacterGenerationChannels } from '../../../src/shared/finalized-character-generation'
 import type { FinalizationGenerationChannels } from '../../../src/shared/finalization-generation'
@@ -16,7 +16,7 @@ import type { ModelProfile, ProjectSessionContext, NovelConfig } from '../../../
 type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>
 const mocks = vi.hoisted(() => ({ handlers: new Map<string, Handler>(), globalRoot: '' }))
 vi.mock('electron', () => ({ ipcMain: { handle: (channel: string, handler: Handler) => mocks.handlers.set(channel, handler) } }))
-vi.mock('../../services/app-data-locator', () => ({ getGlobalDataRoot: () => mocks.globalRoot }))
+vi.mock('../../services/app-data-locator', async importOriginal => ({ ...await importOriginal<typeof import('../../services/app-data-locator')>(), getGlobalDataRoot: () => mocks.globalRoot }))
 vi.mock('../kb-controller', () => ({ getEmbeddingConfig: () => null, getRerankConfig: () => ({ kind: 'none', reason: 'not-configured' }) }))
 import { generationIpcErrorCode, registerGenerationController } from '../generation-controller'
 import { registerDatabaseController } from '../db-controller'
@@ -45,6 +45,8 @@ import { runIndexOf } from '../../repositories/generation-run-index'
 import { shown } from '../../../src/i18n/__tests__/shown-locale'
 import { expectLoggedCode } from './logged-ipc-code'
 import { expectEndedWith } from '../../../src/stores/__tests__/run-failure-expect'
+import { WritingStatsLedger, installWritingStatsLedger } from '../../services/writing-stats-ledger'
+import { countDraftUnits } from '../../../src/shared/draft-units'
 
 const model: ModelProfile = { id: 'fixture', name: '合成模型', provider: 'openai', protocol: 'openai', modelName: 'gpt-4.1',
   baseUrl: 'https://api.openai.com/v1', apiKey: 'synthetic-only', maxTokens: 1024, temperature: 0.7, purposes: ['generation'] }
@@ -650,6 +652,22 @@ describe('generation public IPC with actual project authority and SQLite', () =>
     await expect(operation).rejects.toThrow('GENERATION_KNOWLEDGE_SOURCE_STALE')
     expect(getProjectDb()!.prepare('SELECT * FROM generation_roots').all()).toEqual(beforeRoots)
     expect(fetch).not.toHaveBeenCalled()
+  })
+  it('counts a saved chapter draft into today AI words once when the same commit is delivered again', async () => {
+    const statsPath = path.join(root, 'writing-stats.json')
+    installWritingStatsLedger(new WritingStatsLedger(statsPath))
+    onTestFinished(() => installWritingStatsLedger(null))
+    stream('林岚沿旧城门走向灯塔。')
+    const { selection } = await prepareDraft()
+    const run = await invoke('generation:begin', selection)
+    const result = await invoke('generation:execute', { handle: run.handle, invocationNonce: '正文', task: { purpose: 'chapter-draft',
+      output: 'visible-text', messages: [{ role: 'user', content: '合成初始提示词' }] } })
+    await invoke('generation:compose-visible', run.handle, [result.run.artifacts[0].artifactId], textHash(result.outcome.content), 'draft-visible-v1')
+    const commit = { handle: run.handle, expectedCompositionHash: textHash(result.outcome.content), chapterNumber: 1, source: 'write' as const }
+    const saved = await invoke('generation:commit-draft', commit)
+    expect(await invoke('generation:commit-draft', commit)).toEqual(saved)
+    expect(countDraftUnits(saved.content)).toBeGreaterThan(0)
+    expect(new WritingStatsLedger(statsPath).snapshot().recent.at(-1)).toMatchObject({ author: 0, ai: countDraftUnits(saved.content) })
   })
   it('persists the main knowledge snapshot and reads a saved acknowledgement without new generation after reopen', async () => {
     await seedKnowledge()

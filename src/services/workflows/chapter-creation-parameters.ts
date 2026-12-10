@@ -1,10 +1,11 @@
 import type { ChapterInfo } from './chapter-workflow'
+import { filledBlueprintBridge, type BlueprintBridge } from '../../shared/blueprint-bridge-fields'
 
 export const CHAPTER_WORDS_TARGET_MIN = 100
 export const CHAPTER_WORDS_TARGET_MAX = 20_000
 export const DEFAULT_CHAPTER_WORDS_TARGET = 3000
 
-export interface ChapterCreationDialogInput {
+export interface ChapterCreationDialogInput extends BlueprintBridge {
   projectPath: string
   chapterNumber: number | ''
   title: string
@@ -12,6 +13,7 @@ export interface ChapterCreationDialogInput {
   purpose: string
   keyEvents: string
   characters: string
+  suspenseHook: string
   userGuidance: string
   knowledgeQueryHint: string
   wordsTarget: number | ''
@@ -50,8 +52,10 @@ export function createChapterInfoFromDialogInput(input: ChapterCreationDialogInp
     purpose: input.purpose,
     characters: input.characters.split(/[、,，]/).map(s => s.trim()).filter(Boolean),
     keyEvents: input.keyEvents,
+    suspenseHook: input.suspenseHook?.trim() ? input.suspenseHook : undefined,
     userGuidance: input.userGuidance,
     wordsTarget: normalizeChapterWordsTarget(input.wordsTarget, input.defaultWordsTarget),
     knowledgeQueryHint: input.knowledgeQueryHint.trim() || undefined,
+    ...filledBlueprintBridge(input),
   }
 }

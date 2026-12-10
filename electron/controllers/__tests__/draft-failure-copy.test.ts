@@ -113,6 +113,7 @@ beforeEach(() => {
   mocks.finalizedDeletion.mockReset()
   mocks.loadChapterDrafts.mockReset()
   mocks.drafts.getMeta.mockReturnValue(DRAFT)
+  mocks.drafts.getFull.mockReturnValue({ ...DRAFT, content: '原来的字' })
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 })
@@ -168,7 +169,7 @@ describe('草稿失败的说明与 master 逐字相同', () => {
   })
 
   it('这份草稿已经不在了', async () => {
-    mocks.drafts.getMeta.mockReturnValue(null)
+    mocks.drafts.getFull.mockReturnValue(null)
     expect(await zhShown('db:draft-update-content', [7, '作者改的字', 5, PATH])).toBe('这份草稿已经不在了（可能已被删除），本次修改没有保存。')
   })
 

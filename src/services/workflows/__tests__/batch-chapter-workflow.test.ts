@@ -232,6 +232,23 @@ describe('batch chapter workflow generation model selection', () => {
     },
   )
 
+  it.each([
+    [{ startState: '林舟刚逃出地牢', endState: '两人在渡口会合', mustAvoid: '不要揭示苏晚的身份', povCharacter: '苏晚' }, true],
+    [{ startState: '', endState: ' ', mustAvoid: '', povCharacter: '' }, false],
+  ])('passes the filled chapter bridge fields of the stored blueprint to the draft command (%o)', async (bridge, filled) => {
+    doubles.invokeWithProjectSession.mockImplementation(async (_session, channel) => {
+      if (channel === 'db:blueprint-get') return { chapterNumber: 1, title: 'Chapter 1', ...bridge }
+      if (channel === 'db:draft-get-latest') return null
+      throw new Error(`Unexpected IPC: ${channel}`)
+    })
+    const workflow = createBatchChapterWorkflow({ projectPath, projectSession: projectSession(),
+      startChapterNumber: 1, chapterCount: 1, generationModelId: 'batch-model', completionMode: 'draft_review' })
+    await useWorkflowStore.getState().startWorkflow(workflow)
+    const [info] = doubles.generateDraftChapterInfos as Array<Record<string, unknown>>
+    if (filled) expect(info).toMatchObject(bridge)
+    else for (const key of Object.keys(bridge)) expect(info).not.toHaveProperty(key)
+  })
+
   it('freezes one per-chapter target into the definition and every draft command', async () => {
     const input = {
       projectPath,

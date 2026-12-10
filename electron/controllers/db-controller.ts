@@ -69,6 +69,7 @@ import { ConsistencyExemptionRepository } from '../repositories/consistency-exem
 import { NarrativeThreadRepository } from '../repositories/narrative-thread-repository'
 import { PlotTreeRepository } from '../repositories/plot-tree-repository'
 import { RecoveryCandidateRepository } from '../repositories/recovery-candidate-repository'
+import { recordWriting } from '../services/writing-stats-ledger'
 import type { RecoveryCandidateRecordInput } from '../../src/shared/recovery-candidate'
 
 type ProjectDatabaseHandler = (event: unknown, ...args: never[]) => unknown
@@ -735,7 +736,9 @@ export function registerDatabaseController() {
     onlyWhenChapterEmpty?: boolean
   }, expectedProjectPath: string) => {
     assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
-    return { success: true, id: DraftRepository.create(params) }
+    const id = DraftRepository.create(params)
+    if (params.source === 'write') recordWriting({ kind: 'ai-draft', key: `${projectAccess.captureCurrentSession()?.projectId}:draft:${id}`, content: params.content })
+    return { success: true, id }
   })
 
   drafts.handle('db:draft-list', async (_event, chapterNumber: number, expectedProjectPath: string) => {
@@ -923,20 +926,24 @@ export function registerDatabaseController() {
     const db = getProjectDb()
     if (!db || typeof input.expectedSaved !== 'string' || typeof input.before !== 'string' || typeof input.after !== 'string') throw new Error('ANNOTATION_COMMIT_INVALID')
     validateEditorInlineInput({ action: 'batch-instruct', documentText: input.before, selectedText: input.before, from: 0, to: input.before.length, annotations: input.annotations })
-    db.transaction(() => {
+    const saved = db.transaction(() => {
       const draft = DraftRepository.getFull(input.draftId)
       if (!draft || !['draft', 'reviewed', 'revised'].includes(draft.status)) throw new Error('DRAFT_NOT_WRITABLE')
       if (draft.content !== input.expectedSaved) throw new Error('SOURCE_DRAFT_CHANGED')
       db.prepare('INSERT INTO annotation_history(draft_id,before_text,after_text,annotations_json) VALUES(?,?,?,?)').run(input.draftId, input.before, input.after, JSON.stringify(input.annotations))
       DraftRepository.updateContent(input.draftId, input.after, countDraftUnits(input.after))
+      return draft.content
     }).immediate()
+    recordWriting({ kind: 'author-edit', before: saved, after: input.after })
     return { success: true }
   })
 
   drafts.handle('db:draft-update-content', async (_event, id: number, content: string, wordCount: number, expectedProjectPath: string) => {
     assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
-    if (!DraftRepository.getMeta(id)) throw new Error('DRAFT_NOT_FOUND')
+    const saved = DraftRepository.getFull(id)
+    if (!saved) throw new Error('DRAFT_NOT_FOUND')
     DraftRepository.updateContent(id, content, wordCount)
+    recordWriting({ kind: 'author-edit', before: saved.content, after: content })
     return { success: true }
   })
 
@@ -1036,7 +1043,9 @@ export function registerDatabaseController() {
 
   revisions.handle('db:revision-merge', async (_event, request: Parameters<typeof RevisionRepository.mergeIntoDraft>[0], expectedProjectPath: string) => {
     assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
-    return { success: true, receipt: RevisionRepository.mergeIntoDraft(request, getProjectDb(), projectAccess.captureCurrentSession()?.projectId) }
+    const receipt = RevisionRepository.mergeIntoDraft(request, getProjectDb(), projectAccess.captureCurrentSession()?.projectId)
+    if (!receipt.idempotent) recordWriting({ kind: 'ai-merge', before: request.expectedDraftContent, after: request.mergedContent })
+    return { success: true, receipt }
   })
 
   revisions.handle('db:revision-mark-discarded', async (_event, id: number, expectedProjectPath: string) => {

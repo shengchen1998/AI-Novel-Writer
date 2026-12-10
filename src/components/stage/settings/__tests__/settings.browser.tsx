@@ -607,7 +607,7 @@ describe('设置页', () => {
     await click(dialogButton('继续编辑'))
     expect(useLayoutStore.getState().settingsOpen).toBe(true)
 
-    const write = { title: '夜雨', role: '发展', purpose: '交代来信', keyEvents: '收到密信', characters: '林岚', userGuidance: '' }
+    const write = { title: '夜雨', role: '发展', purpose: '交代来信', keyEvents: '收到密信', characters: '林岚', suspenseHook: '', userGuidance: '' }
     await act(async () => navigate({ kind: 'chapter', chapterNumber: 3, write }))
     expect(discardDialog()).toBeTruthy()
     await click(dialogButton('继续编辑'))

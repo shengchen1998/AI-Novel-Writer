@@ -12,6 +12,7 @@ import { readConsistencyPreflight, type ConsistencyPreflightResult } from './con
 import { ipc } from './ipc-client'
 import { guardChapterWriting } from './workflow-guards'
 import type { ChapterWritePrefill } from '../stores/layout-store'
+import { filledBlueprintBridge, type BlueprintBridge } from '../shared/blueprint-bridge-fields'
 import { createChapterWorkflow } from './workflows/chapter-workflow'
 import type { ChapterBlueprint } from './workflows/directory-workflow'
 import {
@@ -26,13 +27,14 @@ const READ_FAILED = note(
   '確定済みの章を読み込めなかったため、執筆を開始していません。もう一度お試しください。',
 )
 
-export interface ChapterWriteForm {
+export interface ChapterWriteForm extends BlueprintBridge {
   chapterNumber: number | ''
   title: string
   role: string
   purpose: string
   keyEvents: string
   characters: string
+  suspenseHook: string
   userGuidance: string
   knowledgeHint: string
   wordsTarget: number | ''
@@ -68,11 +70,13 @@ export function blueprintWritePrefill(blueprint: ChapterBlueprint): ChapterWrite
     purpose: blueprint.purpose,
     keyEvents: blueprint.keyEvents,
     characters: blueprint.characters.join('、'),
+    suspenseHook: blueprint.suspenseHook || '',
     userGuidance: blueprint.userGuidance || '',
+    ...filledBlueprintBridge(blueprint),
   }
 }
 
-export function chapterWriteFormFromPrefill(prefill: Record<string, unknown>, defaultWordsTarget: number): ChapterWriteForm {
+export function chapterWriteFormFromPrefill(prefill: Partial<ChapterWritePrefill> & { chapterNumber?: number }, defaultWordsTarget: number): ChapterWriteForm {
   return {
     chapterNumber: Number(prefill.chapterNumber) || 1,
     title: String(prefill.title || ''),
@@ -80,9 +84,11 @@ export function chapterWriteFormFromPrefill(prefill: Record<string, unknown>, de
     purpose: String(prefill.purpose || ''),
     keyEvents: String(prefill.keyEvents || ''),
     characters: String(prefill.characters || ''),
+    suspenseHook: String(prefill.suspenseHook || ''),
     userGuidance: String(prefill.userGuidance || ''),
     knowledgeHint: '',
     wordsTarget: defaultWordsTarget,
+    ...filledBlueprintBridge(prefill),
   }
 }
 
@@ -176,6 +182,7 @@ export async function launchChapterWrite({
         suspenseHook: persisted?.suspenseHook ?? '',
         userGuidance: form.userGuidance,
         notes: persisted?.notes ?? '',
+        ...filledBlueprintBridge(persisted ?? {}),
       }])
       if (!isProjectSessionCurrent(session)) return { kind: 'stale' }
       if (preflight.findings.length > 0) return { kind: 'preflight', preflight }
@@ -194,14 +201,8 @@ export async function launchChapterWrite({
   if (!frozenGenerationModelId) return { kind: 'blocked', message: unavailableModel }
 
   const workflow = createChapterWorkflow(createChapterInfoFromDialogInput({
+    ...form,
     projectPath,
-    chapterNumber: form.chapterNumber,
-    title: form.title,
-    role: form.role,
-    purpose: form.purpose,
-    keyEvents: form.keyEvents,
-    characters: form.characters,
-    userGuidance: form.userGuidance,
     knowledgeQueryHint: form.knowledgeHint,
     wordsTarget,
     defaultWordsTarget: wordsPerChapter ?? DEFAULT_CHAPTER_WORDS_TARGET,

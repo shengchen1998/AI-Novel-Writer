@@ -27,7 +27,8 @@ import { LLMFactory } from '../llm/llm-factory'
 import type { GenerationAttemptReceipt, GenerationTask } from '../../src/services/generation/generation-harness'
 import type { ProviderUsageEvidence } from '../llm/provider.interface'
 import { BlueprintRepository, type BlueprintRangeCommitReceipt, type BlueprintRangeCommitRequest } from '../repositories/blueprint-repository'
-import { decodeBlueprintAuthorPayload } from '../../src/shared/blueprint-semantic-contract'
+import { candidateBlueprintsByChapter, decodeBlueprintAuthorPayload } from '../../src/shared/blueprint-semantic-contract'
+import { recoveryBridgeOrigins } from '../../src/shared/blueprint-bridge-fields'
 import { GenerationDraftEffects, assertGenerationBatchIntent } from './generation-draft-effects'
 import { CharacterProposalService } from './character-proposal-service'
 import { proveCharacterProposal } from './generation-character-proposal-proof'
@@ -934,6 +935,7 @@ export function createMainGenerationOwner(deps: MainGenerationOwnerDependencies)
     repository.recordPlotOutlineAuthorEdit(receipt)
     return receipt
   }
+  const blueprintRecoveryDraft = (run: DurableGenerationRun) => viewOf(run).candidates?.at(-1)?.text ?? ''
   const commitBlueprintAuthorEdit = (request: BlueprintRangeCommitRequest): BlueprintRangeCommitReceipt => {
     if (!deps.database.inTransaction) throw new Error('GENERATION_DIRECTORY_TRANSACTION_REQUIRED')
     const author = request.authorRecovery
@@ -948,19 +950,21 @@ export function createMainGenerationOwner(deps: MainGenerationOwnerDependencies)
       || Buffer.byteLength(JSON.stringify(request.blueprints), 'utf8') > 8 * 1024 * 1024) throw new Error('GENERATION_BLUEPRINT_AUTHOR_EDIT_INVALID')
     const chapters = Array.from({ length: request.endChapter - request.startChapter + 1 }, (_, index) => request.startChapter + index)
     const blueprints = decodeBlueprintAuthorPayload(request.blueprints, chapters)
+    const modelByChapter = candidateBlueprintsByChapter(blueprintRecoveryDraft(run))
+    const bridgeOrigins = new Map(blueprints.map(item => [item.chapterNumber, recoveryBridgeOrigins(item, modelByChapter.get(item.chapterNumber))] as const))
     const saved = repository.readBlueprintAuthorEdit(run.runId)
     if (saved) {
       if (saved.operationId !== request.operationId || saved.committedRange.from !== request.startChapter || saved.committedRange.to !== request.endChapter)
         throw new Error('GENERATION_BLUEPRINT_AUTHOR_RECEIPT_CONFLICT')
       if (recovery.state === 'source-changed') throw new Error('GENERATION_SOURCE_CHANGED')
-      return { ...BlueprintRepository.commitRange({ ...request, blueprints }, undefined, deps.database), authorEdit: saved }
+      return { ...BlueprintRepository.commitRange({ ...request, blueprints }, undefined, deps.database, 'replace', bridgeOrigins), authorEdit: saved }
     }
     repository.assertPlotOutlineWritable(run.runId)
     if (recovery.state !== 'ready' || !recovery.remainingRange || request.startChapter !== recovery.remainingRange.from || request.endChapter > recovery.remainingRange.to)
       throw new Error(`GENERATION_BLUEPRINT_AUTHOR_${recovery.state.toUpperCase().replaceAll('-', '_')}`)
     const receipt = BlueprintRepository.commitRange({ ...request, blueprints }, () => {
       if (planningContinuation(run)?.state !== 'ready') throw new Error('GENERATION_SOURCE_CHANGED')
-    }, deps.database)
+    }, deps.database, 'replace', bridgeOrigins)
     const input = (run.binding.sourceManifest.authorInputs as GenerationAuthorInput[]).find(item => item.id === 'directory:requested-range')!
     const range = JSON.parse(input.text) as { startChapter: number; endChapter: number }
     const authorEdit = { kind: 'blueprint-author-edit' as const, operationId: request.operationId, sourceHandle: handleOf(run),
@@ -1016,10 +1020,10 @@ export function createMainGenerationOwner(deps: MainGenerationOwnerDependencies)
       ...(continuation ? { planningContinuation: continuation } : {}),
       ...(draft ? { planningDraft: draft } : {}),
       ...(blueprint && blueprint.kind !== 'available' ? { blueprintRecovery: {
-        sourceHandle: handleOf(run), leaseEpoch: deps.epoch, draft: viewOf(run).candidates?.at(-1)?.text ?? '',
+        sourceHandle: handleOf(run), leaseEpoch: deps.epoch, draft: blueprintRecoveryDraft(run),
         editRange: null, saved: null, writeState: 'unavailable' as const, diagnostic: blueprint.diagnostic,
       } } : manifest.operation === 'chapter-blueprint-directory' && continuation ? { blueprintRecovery: {
-        sourceHandle: handleOf(run), leaseEpoch: deps.epoch, draft: viewOf(run).candidates?.at(-1)?.text ?? '',
+        sourceHandle: handleOf(run), leaseEpoch: deps.epoch, draft: blueprintRecoveryDraft(run),
         editRange: continuation.remainingRange, saved: blueprintSaved,
         writeState: blueprintSaved ? 'author-saved' as const : continuation.state === 'save-prefix' ? 'ready' as const : continuation.state as Exclude<PlanningContinuation['state'], 'save-prefix' | 'source-invalid'>,
       } } : {}),

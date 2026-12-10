@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3'
 import { LIVE_PARENT } from './draft-source-guard'
 import { canonicalM03FindingSetHash, verifyM03ReviewCycleById, type M03FindingDescriptor } from '../migrations/m03-review-cycle'
 import { parseHumanConfirmedReviewSnapshot, type HumanConfirmedReviewSnapshot } from '../../src/shared/human-confirmed-review'
-import { parseChapterGoalReview } from '../../src/shared/chapter-goal-review'
+import { chapterGoalEvidenceFits, parseChapterGoalReview } from '../../src/shared/chapter-goal-review'
 import { classifyFindingEvidenceChange, unshownMustShowRecheckFindings, type ReviewCycleRecheckContext,
   type ReviewCycleRecheckFinding, type ReviewCycleProjection } from '../../src/shared/review-cycle'
 
@@ -194,7 +194,7 @@ function parseSavedReport(body: string): SavedReport {
     const item = record(value)
     if (!item || !exactKeys(item, ['id', 'text', 'status', 'description', 'evidence', ...(item.threadOutcome === undefined ? [] : ['threadOutcome'])])
       || !nonempty(item.id) || goalIds.has(item.id) || !nonempty(item.text) || !nonempty(item.description)
-      || !['completed', 'unmet', 'unknown'].includes(String(item.status)) || !Array.isArray(item.evidence)) invalid()
+      || typeof item.status !== 'string' || !['completed', 'unmet', 'unknown'].includes(item.status) || !Array.isArray(item.evidence)) invalid()
     goalIds.add(item.id)
     const evidence = item.evidence.map((entry) => {
       const proof = record(entry)
@@ -202,7 +202,7 @@ function parseSavedReport(body: string): SavedReport {
         || !integer(proof.start) || proof.end !== Number(proof.start) + proof.quote.length) invalid()
       return { quote: proof.quote, start: Number(proof.start), end: Number(proof.end) }
     })
-    if (item.status !== 'unknown' && evidence.length === 0) invalid()
+    if (!chapterGoalEvidenceFits(item.id, item.status, evidence.length)) invalid()
     return { id: item.id, text: item.text, description: item.description,
       status: item.status as SavedGoal['status'], evidence }
   })

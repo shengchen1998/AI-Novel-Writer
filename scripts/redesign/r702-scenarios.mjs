@@ -4,6 +4,7 @@ import * as chapterView from './pages/chapter-view.mjs'
 import * as stage from './pages/stage.mjs'
 import { exportAndRestore, openInUi } from './f491-scenarios.mjs'
 import { documentEndKey } from './keys.mjs'
+import { trackOpenedSession, uiSession } from './reopen-scenarios.mjs'
 import { seedStageSample } from './scenarios.mjs'
 
 const RESTORED_HISTORY = '审稿内容都还在，但它是作品从备份恢复前做的，不能接着按它修稿或复验。点「重新审稿」，再按新意见修稿。'
@@ -41,6 +42,7 @@ async function openRestoredPendingRevision(context, label) {
   if (!await stage.chapterButton(page, 4).isVisible()) await stage.stageButton(page, '正文').click()
   await chapterView.open(page, 4)
   await chapterView.merge(page).waitFor({ state: 'visible', timeout: 30_000 })
+  return restoredRoot
 }
 
 async function mergeAndExpectNoRecheck(page, fake, chats) {
@@ -91,10 +93,12 @@ export const R702_SCENARIOS = {
   } },
   'r702-rereview-old-revision': { model: true, setup: context => seedStageSample(context), run: async context => {
     const { page, fake, shoot } = context
-    await openRestoredPendingRevision(context, 'r702-rereview-old-revision')
+    await trackOpenedSession(context.app)
+    const projectPath = await openRestoredPendingRevision(context, 'r702-rereview-old-revision')
     await chapterView.merge(page).getByRole('button', { name: '稍后再合并' }).click()
     await chapterView.merge(page).waitFor({ state: 'detached' })
-    const original = await chapterView.prose(page).innerText()
+    const saved = async () => (await chapterView.savedDraft(context, { ...await uiSession(context.app), projectPath }, 4)).content
+    const original = await saved()
     await chapterView.prose(page).getByText(EDITED_PARAGRAPH).first().click()
     await page.keyboard.press(documentEndKey())
     await page.keyboard.type(`
@@ -106,8 +110,8 @@ ${EDIT}`)
     await chapterView.prose(page).getByText(EDITED_PARAGRAPH).first().click()
     await page.keyboard.press(documentEndKey())
     for (let typed = EDIT.length + 1; typed > 0; typed--) await page.keyboard.press('Backspace')
-    assert.equal(await chapterView.prose(page).innerText(), original, '正文要原样改回')
     await stage.saveWithCtrlS(page)
+    assert.equal(await saved(), original, '正文要原样改回')
     await chapterView.merge(page).waitFor({ state: 'visible', timeout: 30_000 })
     assert.equal(await chapterView.merge(page).getByText(/合并后会自动复验/u).count(), 0, '合并的是恢复前的修稿：显示的虽是新审稿，合并视图也不说会复验')
     await shoot('r702-4-rereview-old-revision')

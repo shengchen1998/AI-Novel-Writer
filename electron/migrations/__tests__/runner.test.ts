@@ -48,7 +48,7 @@ class FixtureDatabase implements SchemaWriter {
   }
 }
 
-const identities = Array.from({ length: 13 }, (_, version) => ({ version, fingerprint: `fixture-schema-${version}` }))
+const identities = Array.from({ length: 14 }, (_, version) => ({ version, fingerprint: `fixture-schema-${version}` }))
 function implementations(): MigrationImplementation[] {
   return MIGRATION_LANE.map(slot => ({ ...slot,
     migrate(db) {
@@ -84,13 +84,13 @@ describe('desktop single schema lane', () => {
     }
   })
 
-  it('reserves exactly twelve consecutive versions with a single declared owner for each', () => {
+  it('reserves exactly thirteen consecutive versions with a single declared owner for each', () => {
     expect(MIGRATION_LANE.map(s => [s.id, s.from, s.to, s.owner])).toEqual([
       ['M00', 0, 1, 'S04'], ['M01', 1, 2, 'S05'], ['M02', 2, 3, 'S08'],
       ['M03', 3, 4, 'S11'], ['M04', 4, 5, 'S12'], ['M05', 5, 6, 'F03'],
       ['M06', 6, 7, 'S11'], ['M07', 7, 8, 'chapter-recycle'],
       ['M08', 8, 9, 'continuity-foundation'], ['M09', 9, 10, 'annotation-history'], ['M10', 10, 11, 'setup-ai-sources'],
-      ['M11', 11, 12, 'review-proof-v2'],
+      ['M11', 11, 12, 'review-proof-v2'], ['M12', 12, 13, 'blueprint-bridge'],
     ])
     expect(migrationRegistry.implementations).toEqual([])
     expect(migrationRegistry.recognizedSchemas).toEqual([])
@@ -192,8 +192,8 @@ describe('desktop single schema lane', () => {
     const db = new FixtureDatabase()
     const registry = createMigrationRegistry(implementations(), identities)
     const result = migrateSchema(db, registry)
-    expect(result.version).toBe(12)
-    expect(verifySchema(db, registry, 12)).toEqual({ version: 12, fingerprint: 'fixture-schema-12' })
+    expect(result.version).toBe(13)
+    expect(verifySchema(db, registry, 13)).toEqual({ version: 13, fingerprint: 'fixture-schema-13' })
     expect(() => migrateSchema(db, registry, 5)).toThrow('SCHEMA_DOWNGRADE_REFUSED')
     expect(() => verifySchema(db, registry, 5)).toThrow('SCHEMA_VERSION_MISMATCH')
     expect(result.sessionFenced).toBe(false)

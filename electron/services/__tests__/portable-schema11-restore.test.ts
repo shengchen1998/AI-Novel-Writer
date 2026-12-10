@@ -37,7 +37,7 @@ describe('恢复库版本 11 导出的便携包', { timeout: 60_000 }, () => {
     const base = workspace(), target = path.join(base, '恢复')
     const receipt = await restorePortableProject({ archivePath: SCHEMA11_REVIEW_ARCHIVE, targetProjectRoot: target })
     initProjectDatabase(target)
-    expect(getProjectDb()!.pragma('user_version', { simple: true })).toBe(12)
+    expect(getProjectDb()!.pragma('user_version', { simple: true })).toBe(13)
     expect(proofVersions()).toEqual([1, 1])
     expect(inspectM03ReviewCycles(getProjectDb()!)).toEqual({ structureOk: true, unprovable: [] })
     closeProjectDatabase()

@@ -9,6 +9,7 @@ const blueprint = {
   purpose: '推进调查',
   keyEvents: '收到密信',
   characters: ['林舟', '苏雨'],
+  suspenseHook: '门外有人',
   userGuidance: '保留悬念',
 }
 
@@ -20,6 +21,7 @@ describe('getAutoNextChapterPrefill', () => {
       purpose: '推进调查',
       keyEvents: '收到密信',
       characters: '林舟、苏雨',
+      suspenseHook: '门外有人',
       userGuidance: '保留悬念',
     })
   })

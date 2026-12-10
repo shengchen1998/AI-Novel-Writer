@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  candidateBlueprintsByChapter,
+  decodeBlueprintAuthorPayload,
   decodeBlueprintSemanticPayload,
+  blueprintBridgeGenerationContract,
   blueprintSemanticGenerationContract,
   parseBlueprintSemanticResponseText,
   validateBlueprintSemanticItem,
@@ -204,5 +207,57 @@ describe('blueprint semantic contract', () => {
       { blueprints: [validBlueprint(), validBlueprint()] },
       [1],
     )).toThrow(/code=duplicate_item path=blueprints/u)
+  })
+
+  it('作者载荷带着前后衔接字段，缺省为空；恢复稿里模型写成列表的照收，写错的只丢这一项', () => {
+    const bridge = { startState: '林岚刚收到密信', endState: '林岚决定连夜出城', mustAvoid: '不要写兄长的下落', povCharacter: '林岚' }
+    expect(decodeBlueprintAuthorPayload([validBlueprint(bridge)], [1])[0]).toMatchObject(bridge)
+    expect(decodeBlueprintAuthorPayload([validBlueprint()], [1])[0]).toMatchObject({ startState: '', endState: '', mustAvoid: '', povCharacter: '' })
+    expect(decodeBlueprintAuthorPayload([validBlueprint({ startState: '林岚刚收到密信', endState: 3, mustAvoid: ['不要写兄长的下落', '周砚不露面'], povCharacter: '陌生人' })], [1])[0])
+      .toMatchObject({ startState: '林岚刚收到密信', endState: '', mustAvoid: '不要写兄长的下落\n周砚不露面', povCharacter: '' })
+  })
+
+  it('AI 产出的衔接字段随蓝图解出；没有、写错或视角人物不在出场人物里时只丢这一项，蓝图照常通过', () => {
+    const bridge = { startState: '林岚刚收到密信', endState: '林岚决定连夜出城', mustAvoid: '不要写兄长的下落', povCharacter: '林岚' }
+    expect(parseBlueprintSemanticResponseText(JSON.stringify({ blueprints: [validBlueprint(bridge)] }), [1])[0]).toMatchObject(bridge)
+    expect(decodeBlueprintSemanticPayload([validBlueprint({ start_state: '林岚刚收到密信', must_avoid: ['不要写兄长的下落', ' ', '周砚不露面'] })], [1])[0])
+      .toMatchObject({ startState: '林岚刚收到密信', mustAvoid: '不要写兄长的下落\n周砚不露面' })
+
+    const [dropped] = decodeBlueprintSemanticPayload([validBlueprint({ startState: '林岚刚收到密信', endState: 3, mustAvoid: ' ', povCharacter: '陌生人' })], [1])
+    expect(dropped!.startState).toBe('林岚刚收到密信')
+    expect(dropped).not.toHaveProperty('endState')
+    expect(dropped).not.toHaveProperty('mustAvoid')
+    expect(dropped).not.toHaveProperty('povCharacter')
+    expect(dropped!.title).toBe('雨夜来信')
+  })
+
+  it('衔接字段说明逐项写出，并把已经定下的衔接内容交给模型去接', () => {
+    const contract = blueprintBridgeGenerationContract('zh-CN', [
+      { chapterNumber: 4, endState: '林岚决定连夜出城', mustAvoid: '' },
+      { chapterNumber: 5, startState: '', endState: '' },
+      { chapterNumber: 6, mustAvoid: '不要写兄长的下落' },
+    ])
+    for (const field of ['startState', 'endState', 'mustAvoid', 'povCharacter']) expect(contract).toContain(field)
+    expect(contract).toContain(JSON.stringify([{ chapterNumber: 4, endState: '林岚决定连夜出城' }, { chapterNumber: 6, mustAvoid: '不要写兄长的下落' }]))
+    expect(blueprintBridgeGenerationContract('en-US', [])).toContain('[Chapter bridge fields]')
+    expect(blueprintBridgeGenerationContract('zh-CN', [{ chapterNumber: 5 }])).not.toContain('已经定下')
+  })
+
+  it('逐章读出被截断的候选原文：完整的章照生成口径解析，截断、写坏或章号重复的章读不出', () => {
+    const items = [
+      validBlueprint({ title: '标题里有 } 和 ] 与 " 号', mustAvoid: ['不要写兄长下落', ' 反派不露面 '], povCharacter: '不在出场人物里' }),
+      validBlueprint({ chapterNumber: 2, characters: [] }),
+      validBlueprint({ chapterNumber: 3, endState: '第一份' }),
+      validBlueprint({ chapterNumber: 3, endState: '第二份' }),
+      validBlueprint({ chapterNumber: 4, endState: '林岚出城' }),
+    ]
+    const raw = '<think>先想想 {"blueprints":[ 不算数</think>```json\n' + JSON.stringify({ blueprints: items }).slice(0, -2) + ',{"chapterNumber":5,"title":"未完'
+    const parsed = candidateBlueprintsByChapter(raw)
+    expect([...parsed.keys()]).toEqual([1, 4])
+    expect(parsed.get(1)).toMatchObject({ title: '标题里有 } 和 ] 与 " 号', mustAvoid: '不要写兄长下落\n反派不露面' })
+    expect(parsed.get(1)).not.toHaveProperty('povCharacter')
+    expect(parsed.get(4)?.endState).toBe('林岚出城')
+    expect(candidateBlueprintsByChapter('## 第1章 不是 JSON').size).toBe(0)
+    expect([...candidateBlueprintsByChapter('```json\n' + JSON.stringify([validBlueprint(), validBlueprint({ chapterNumber: 2 })]) + '\n```').keys()]).toEqual([1, 2])
   })
 })

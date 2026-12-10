@@ -1,6 +1,8 @@
 import { StructuredContractDiagnostic } from './structured-contract-diagnostic'
 import { CHARACTER_ROLES, type CharacterRole } from './character-role'
 import type { WritingLanguage } from './writing-language'
+import { BLUEPRINT_BRIDGE_FIELDS, filledBlueprintBridge, type BlueprintBridge, type BlueprintBridgeField } from './blueprint-bridge-fields'
+import { stripDraftThinkingTags } from './draft-visible-text'
 
 export interface BlueprintRelationshipFact {
   from: string
@@ -59,7 +61,48 @@ from/to 必须逐字复制同一项 characters 中的完整字符串；任一端
 不得省略必填字段、合并章节、输出近义字段、解释、Markdown 或代码围栏。`
 }
 
-export interface BlueprintSemanticItem {
+const BRIDGE_GENERATION_RULES: Record<BlueprintBridgeField, { zhCN: string; enUS: string }> = {
+  startState: { zhCN: '本章开场时的局面，接上一章的 endState', enUS: 'the situation when this chapter opens, continuing from the previous chapter\'s endState' },
+  endState: { zhCN: '本章写到哪个局面收住，下一章的 startState 从这里接', enUS: 'the situation where this chapter stops; the next chapter\'s startState continues from it' },
+  mustAvoid: { zhCN: '本章正文不能写出的内容，每条一行', enUS: 'what the chapter prose must not contain, one item per line' },
+  povCharacter: { zhCN: '本章的视角人物，逐字复制本项 characters 中的一个姓名', enUS: 'the point-of-view character, copied exactly from one name in this item\'s characters' },
+}
+
+export function blueprintBridgeGenerationContract(
+  writingLanguage: WritingLanguage,
+  settled: readonly ({ chapterNumber: number } & BlueprintBridge)[],
+): string {
+  const english = writingLanguage === 'en-US'
+  const rules = BLUEPRINT_BRIDGE_FIELDS.map(({ key }) => `- ${key}: ${english ? BRIDGE_GENERATION_RULES[key].enUS : BRIDGE_GENERATION_RULES[key].zhCN}`)
+  const known = settled.flatMap(item => {
+    const bridge = filledBlueprintBridge(item)
+    return Object.keys(bridge).length ? [{ chapterNumber: item.chapterNumber, ...bridge }] : []
+  })
+  const knownText = known.length
+    ? `\n${english ? 'Already settled (connect to these; do not rewrite them):' : '已经定下的衔接内容（新内容要与它们接上，不要改写）：'}${JSON.stringify(known)}`
+    : ''
+  return english
+    ? `[Chapter bridge fields]\nEach item may also contain four optional string fields so the chapters connect:\n${rules.join('\n')}\nOmit a field when unsure.${knownText}`
+    : `【章节衔接字段】\n每项可以另加四个可选的字符串字段，让前后章接得上：\n${rules.join('\n')}\n拿不准的字段直接省略。${knownText}`
+}
+
+function generatedBridgeText(value: unknown): string {
+  if (typeof value === 'string') return value.trim()
+  if (Array.isArray(value) && value.every(line => typeof line === 'string')) {
+    return value.map(line => line.trim()).filter(Boolean).join('\n')
+  }
+  return ''
+}
+
+function generatedBridge(value: Record<string, unknown>, characters: readonly string[]): BlueprintBridge {
+  return Object.fromEntries(BLUEPRINT_BRIDGE_FIELDS.flatMap(({ key, column }) => {
+    const text = generatedBridgeText(fieldValue(value, key, [column]))
+    if (!text || (key === 'povCharacter' && !characters.includes(text))) return []
+    return [[key, text]]
+  }))
+}
+
+export interface BlueprintSemanticItem extends BlueprintBridge {
   chapterNumber: number
   title: string
   role: string
@@ -71,7 +114,7 @@ export interface BlueprintSemanticItem {
   suspenseHook: string
 }
 
-export interface BlueprintAuthorItem extends BlueprintSemanticItem {
+export interface BlueprintAuthorItem extends BlueprintSemanticItem, BlueprintBridge {
   userGuidance: string
   notes: string
   notesUpdatedAt: string
@@ -219,6 +262,7 @@ export function normalizeBlueprintSemanticItem(value: unknown, path = 'blueprint
       fieldValue(value, 'suspenseHook', ['suspense_hook']),
       `${path}.suspenseHook`,
     ),
+    ...generatedBridge(value, characters),
   }
 }
 
@@ -294,9 +338,46 @@ export function decodeBlueprintAuthorPayload(payload: unknown, expectedChapterNu
       userGuidance: optionalText('userGuidance'), notes: optionalText('notes'), notesUpdatedAt: optionalText('notesUpdatedAt'),
     }] as const
   }))
-  return decoded.map(item => ({ ...item, ...authorFields.get(item.chapterNumber)! }))
+  return decoded.map(item => ({
+    ...item,
+    ...Object.fromEntries(BLUEPRINT_BRIDGE_FIELDS.map(({ key }) => [key, item[key] ?? ''])),
+    ...authorFields.get(item.chapterNumber)!,
+  }))
 }
 
 export function parseBlueprintAuthorResponseText(text: string, expectedChapterNumbers: readonly number[]): BlueprintAuthorItem[] {
   return decodeBlueprintAuthorPayload(parseBlueprintJsonText(text), expectedChapterNumbers)
+}
+
+function completeArrayElements(text: string): string[] {
+  const opening = /^\s*(?:```(?:json)?\s*)?\[|"blueprints"\s*:\s*\[/iu.exec(text)
+  if (!opening) return []
+  const elements: string[] = []
+  let depth = 1, start = -1, inString = false, escaped = false
+  for (let index = opening.index + opening[0].length; index < text.length && depth > 0; index += 1) {
+    const character = text[index]
+    if (inString) {
+      if (escaped) escaped = false
+      else if (character === '\\') escaped = true
+      else if (character === '"') inString = false
+    } else if (character === '"') inString = true
+    else if (character === '{' || character === '[') {
+      if (depth === 1) start = index
+      depth += 1
+    } else if (character === '}' || character === ']') {
+      depth -= 1
+      if (depth === 1 && start >= 0) elements.push(text.slice(start, index + 1))
+    }
+  }
+  return elements
+}
+
+export function candidateBlueprintsByChapter(text: string): ReadonlyMap<number, BlueprintSemanticItem> {
+  const byChapter = new Map<number, BlueprintSemanticItem | null>()
+  for (const element of completeArrayElements(stripDraftThinkingTags(text))) {
+    let item: BlueprintSemanticItem
+    try { item = normalizeBlueprintSemanticItem(JSON.parse(element)) } catch { continue }
+    byChapter.set(item.chapterNumber, byChapter.has(item.chapterNumber) ? null : item)
+  }
+  return new Map([...byChapter].flatMap(([chapterNumber, item]) => item ? [[chapterNumber, item] as const] : []))
 }
